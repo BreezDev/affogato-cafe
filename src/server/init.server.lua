@@ -86,6 +86,8 @@ local function serializeState(player: Player)
 			groupType = order.groupType,
 			groupSize = order.groupSize,
 			personality = order.personality,
+			state = order.state,
+			seatIndex = order.seatIndex,
 		})
 	end
 
@@ -520,10 +522,17 @@ task.spawn(function()
 	end
 end)
 
+local lastRemoteAction: { [Player]: number } = {}
+
 actionRemote.OnServerInvoke = function(player: Player, action: string, payload: any)
 	if action == "GetState" then
 		return true, serializeState(player)
 	end
+	local now = os.clock()
+	if now - (lastRemoteAction[player] or 0) < 0.1 then
+		return false, "One moment…"
+	end
+	lastRemoteAction[player] = now
 
 	if action == "TakeOrder" then
 		local orderId = tonumber(payload)
@@ -541,7 +550,8 @@ actionRemote.OnServerInvoke = function(player: Player, action: string, payload: 
 		local success, message, cash, xp, metrics = OrderService.TryComplete(
 			player,
 			PreparationService.GetPrepared(player),
-			registerSpeed
+			registerSpeed,
+			tonumber(payload)
 		)
 
 		if success then
