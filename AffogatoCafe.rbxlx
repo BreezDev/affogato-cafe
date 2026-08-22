@@ -1,0 +1,2365 @@
+<roblox version="4">
+  <Item class="ReplicatedStorage" referent="0">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="1">
+      <Properties>
+        <string name="Name">Affogato</string>
+      </Properties>
+      <Item class="ModuleScript" referent="2">
+        <Properties>
+          <string name="Name">Config</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Config = {
+	StartingCash = 75,
+	AutoSaveSeconds = 60,
+	DayDurationSeconds = 13 * 60,
+	CustomerPatienceSeconds = 105,
+	MaximumQueueSize = 6,
+	BaseWalkSpeed = 16,
+	DataStoreName = "AffogatoCafe_Phase1_v1",
+	BaseStaffSlots = 3,
+}
+
+Config.DayPeriods = {
+	{ name = "Morning", duration = 150, spawnInterval = 24, preferences = { "Espresso", "Latte", "Croissant", "Muffin" } },
+	{ name = "Morning Rush", duration = 120, spawnInterval = 11, preferences = { "Espresso", "Latte", "Croissant" } },
+	{ name = "Afternoon", duration = 180, spawnInterval = 20, preferences = { "IcedLatte", "Cookie", "Muffin" } },
+	{ name = "Evening Rush", duration = 150, spawnInterval = 12, preferences = { "ClassicAffogato", "ChocolateAffogato", "Cookie" } },
+	{ name = "Closing / Restock", duration = 180, spawnInterval = 45, preferences = { "ClassicAffogato", "Espresso" } },
+}
+
+return table.freeze(Config)
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="3">
+        <Properties>
+          <string name="Name">Economy</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Economy = {}
+
+Economy.Ingredients = table.freeze({
+	CoffeeBeans = { name = "Coffee Beans", unit = "drinks", starting = 20 },
+	Milk = { name = "Milk", unit = "drinks", starting = 12 },
+	OatMilk = { name = "Oat Milk", unit = "drinks", starting = 0 },
+	VanillaGelato = { name = "Vanilla Gelato", unit = "scoops", starting = 10 },
+	ChocolateGelato = { name = "Chocolate Gelato", unit = "scoops", starting = 6 },
+	Syrup = { name = "Syrup", unit = "servings", starting = 8 },
+	Chocolate = { name = "Chocolate", unit = "servings", starting = 6 },
+	PastryDough = { name = "Pastry Dough", unit = "pastries", starting = 12 },
+	CookieDough = { name = "Cookie Dough", unit = "cookies", starting = 10 },
+	MuffinBatter = { name = "Muffin Batter", unit = "muffins", starting = 8 },
+})
+
+Economy.Suppliers = table.freeze({
+	Budget = {
+		name = "Budget Supplier", unlockLevel = 1, quality = 0.82, deliverySeconds = 20,
+		products = {
+			CoffeeBeans = { cost = 20, amount = 20 }, Milk = { cost = 8, amount = 10 },
+			VanillaGelato = { cost = 15, amount = 10 }, ChocolateGelato = { cost = 17, amount = 10 },
+			Syrup = { cost = 8, amount = 10 }, Chocolate = { cost = 10, amount = 10 },
+			PastryDough = { cost = 12, amount = 12 }, CookieDough = { cost = 10, amount = 10 },
+			MuffinBatter = { cost = 11, amount = 10 },
+		},
+	},
+	Local = {
+		name = "Local Supplier", unlockLevel = 5, quality = 0.92, deliverySeconds = 35,
+		products = {
+			CoffeeBeans = { cost = 38, amount = 30 }, Milk = { cost = 15, amount = 20 }, OatMilk = { cost = 18, amount = 15 },
+			VanillaGelato = { cost = 27, amount = 20 }, ChocolateGelato = { cost = 30, amount = 20 },
+			Syrup = { cost = 15, amount = 20 }, Chocolate = { cost = 18, amount = 20 },
+			PastryDough = { cost = 21, amount = 24 }, CookieDough = { cost = 18, amount = 20 }, MuffinBatter = { cost = 19, amount = 20 },
+		},
+	},
+	Premium = {
+		name = "Premium Supplier", unlockLevel = 12, quality = 1, deliverySeconds = 50,
+		products = {
+			CoffeeBeans = { cost = 65, amount = 40 }, Milk = { cost = 25, amount = 30 }, OatMilk = { cost = 30, amount = 25 },
+			VanillaGelato = { cost = 45, amount = 30 }, ChocolateGelato = { cost = 49, amount = 30 },
+			Syrup = { cost = 25, amount = 30 }, Chocolate = { cost = 30, amount = 30 },
+			PastryDough = { cost = 35, amount = 36 }, CookieDough = { cost = 29, amount = 30 }, MuffinBatter = { cost = 31, amount = 30 },
+		},
+	},
+})
+
+Economy.Equipment = table.freeze({
+	EspressoMachine = {
+		name = "Espresso Machine",
+		tiers = {
+			{ name = "Starter", cost = 0, speed = 1, quality = 0 }, { name = "Improved", cost = 250, speed = 1.15, quality = 0.02 },
+			{ name = "Commercial", cost = 700, speed = 1.35, quality = 0.06 }, { name = "Dual", cost = 1600, speed = 1.6, quality = 0.08 },
+			{ name = "Premium", cost = 3500, speed = 2, quality = 0.12 },
+		},
+	},
+	Oven = { name = "Oven", tiers = {
+		{ name = "Starter", cost = 0, speed = 1, capacity = 1 }, { name = "Double", cost = 400, speed = 1.15, capacity = 2 },
+		{ name = "Commercial", cost = 1300, speed = 1.5, capacity = 4 }, { name = "Premium", cost = 3000, speed = 1.9, capacity = 6 },
+	} },
+	GelatoDisplay = { name = "Gelato Display", tiers = {
+		{ name = "Starter", cost = 0, capacity = 2 }, { name = "Four Flavor", cost = 350, capacity = 4 },
+		{ name = "Six Flavor", cost = 900, capacity = 6 }, { name = "Premium", cost = 2200, capacity = 10 },
+	} },
+	BakeryCase = { name = "Bakery Display Case", tiers = {
+		{ name = "Starter", cost = 0, capacity = 12 }, { name = "Medium", cost = 300, capacity = 24 },
+		{ name = "Large", cost = 850, capacity = 40 }, { name = "Premium", cost = 2000, capacity = 70 },
+	} },
+	Register = { name = "Register", tiers = {
+		{ name = "Basic", cost = 0, speed = 1 }, { name = "Digital", cost = 300, speed = 1.15 },
+		{ name = "Smart", cost = 850, speed = 1.3 }, { name = "Self-order Kiosk", cost = 2000, speed = 1.5 },
+	} },
+})
+
+Economy.PlayerUpgrades = table.freeze({
+	Movement = { name = "Movement Speed", costs = { 100, 250, 500, 900, 1500, 2400 }, maxLevel = 6 },
+	Carry = { name = "Carry Capacity", costs = { 175, 450, 900, 1750 }, maxLevel = 4 },
+	Interaction = { name = "Interaction Speed", costs = { 125, 300, 650, 1200, 2200 }, maxLevel = 5 },
+})
+
+Economy.Staff = table.freeze({
+	Ava = { name = "Ava", role = "Barista", hireCost = 300, wage = 45, speed = 3, accuracy = 4, friendliness = 5 },
+	Marco = { name = "Marco", role = "Baker", hireCost = 450, wage = 60, speed = 5, accuracy = 3, friendliness = 3 },
+	Mia = { name = "Mia", role = "Server", hireCost = 250, wage = 40, speed = 4, accuracy = 4, friendliness = 4 },
+})
+
+Economy.Training = table.freeze({ costs = { 500, 1200, 2500, 5000 }, maxLevel = 4 })
+
+return table.freeze(Economy)
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="4">
+        <Properties>
+          <string name="Name">Meta</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Meta = {}
+
+Meta.Furniture = table.freeze({
+	CozyTable = { name = "Cozy Table", theme = "Cozy", cost = 90, ambience = 5, size = { 2, 2 }, color = { 133, 87, 55 } },
+	WoodChair = { name = "Wood Chair", theme = "Cozy", cost = 45, ambience = 3, size = { 1, 1 }, color = { 154, 103, 67 } },
+	Monstera = { name = "Monstera Plant", theme = "Natural", cost = 70, ambience = 6, size = { 1, 1 }, color = { 80, 139, 83 } },
+	CreamSofa = { name = "Cream Sofa", theme = "Parisian", cost = 240, ambience = 15, size = { 3, 1 }, color = { 236, 220, 196 } },
+	MarbleTable = { name = "Marble Table", theme = "Modern", cost = 180, ambience = 8, size = { 2, 2 }, color = { 220, 220, 214 } },
+	PinkFlowers = { name = "Pink Flower Vase", theme = "Pink Café", cost = 85, ambience = 7, size = { 1, 1 }, color = { 232, 153, 175 } },
+	VintagePainting = { name = "Vintage Coffee Painting", theme = "Italian Café", cost = 140, ambience = 10, size = { 2, 1 }, color = { 115, 70, 52 } },
+	IndustrialLamp = { name = "Industrial Floor Lamp", theme = "Industrial", cost = 120, ambience = 6, size = { 1, 1 }, color = { 67, 68, 69 } },
+})
+
+Meta.Expansions = table.freeze({
+	{ name = "Starter Café", cost = 0, halfWidth = 14, halfDepth = 10 },
+	{ name = "Larger Seating Area", cost = 800, halfWidth = 18, halfDepth = 13 },
+	{ name = "Bakery Kitchen", cost = 2200, halfWidth = 22, halfDepth = 16 },
+	{ name = "Large Café Floor", cost = 5000, halfWidth = 27, halfDepth = 20 },
+	{ name = "Outdoor Patio", cost = 10000, halfWidth = 32, halfDepth = 23 },
+	{ name = "Premium Second Floor", cost = 22000, halfWidth = 36, halfDepth = 27 },
+})
+
+Meta.CustomerTypes = table.freeze({
+	Normal = { name = "Customer", patience = 1, spending = 1, tip = 1 },
+	Student = { name = "Student", patience = 1.2, spending = 0.82, tip = 0.8 },
+	OfficeWorker = { name = "Office Worker", patience = 0.72, spending = 1.1, tip = 1.35 },
+	ParentChild = { name = "Parent + Child", patience = 1.05, spending = 1.35, tip = 1 },
+	CoffeeSnob = { name = "Coffee Snob", patience = 0.9, spending = 1.4, tip = 1.5, minReputation = 2.5 },
+	Influencer = { name = "Influencer", patience = 1, spending = 1.45, tip = 1.35, minReputation = 3 },
+	Tourist = { name = "Tourist", patience = 1.1, spending = 1.3, tip = 1.2, minReputation = 2 },
+	Regular = { name = "Regular", patience = 1.15, spending = 1.15, tip = 1.3, minReputation = 2.5 },
+	FoodCritic = { name = "Food Critic", patience = 0.85, spending = 1.6, tip = 1.7, minReputation = 3.5, rare = true },
+	Celebrity = { name = "Celebrity", patience = 0.8, spending = 2, tip = 2, minReputation = 4, rare = true },
+	CafeInvestor = { name = "Café Investor", patience = 1, spending = 1.7, tip = 1.5, minReputation = 4.25, rare = true },
+})
+
+Meta.Events = table.freeze({
+	MorningRush = { name = "Morning Rush", description = "Customer traffic is doubled!", duration = 90, spawnMultiplier = 0.5 },
+	SchoolRush = { name = "School Rush", description = "Students are filling the café.", duration = 90, spawnMultiplier = 0.6 },
+	RainyDay = { name = "Rainy Day", description = "Hot drinks and pastries are popular.", duration = 120, spawnMultiplier = 0.8 },
+	HeatWave = { name = "Heat Wave", description = "Iced lattes and affogatos are trending.", duration = 120, spawnMultiplier = 0.8 },
+	ViralPost = { name = "Viral Social Post", description = "A huge crowd is arriving!", duration = 75, spawnMultiplier = 0.4 },
+	SupplierSale = { name = "Supplier Sale", description = "All supplier prices are 20% lower.", duration = 120, supplierDiscount = 0.8 },
+	LocalFestival = { name = "Local Festival", description = "Festival visitors are pouring in!", duration = 100, spawnMultiplier = 0.45 },
+	DeliveryDelay = { name = "Delivery Delay", description = "New supplier deliveries take twice as long.", duration = 120, deliveryMultiplier = 2 },
+	BirthdayParty = { name = "Birthday Party", description = "A large group wants bakery treats.", duration = 90, spawnMultiplier = 0.65 },
+	MachineProblem = { name = "Espresso Machine Problem", description = "Espresso preparation is temporarily slower.", duration = 90, espressoSpeed = 0.7 },
+})
+
+Meta.LevelUnlocks = table.freeze({
+	{ level = 1, name = "Basic Coffee & Bakery" }, { level = 5, name = "Local Supplier" },
+	{ level = 10, name = "Pistachio Collection" }, { level = 15, name = "Matcha Collection" },
+	{ level = 20, name = "Advanced Staff" }, { level = 25, name = "Tiramisu" },
+	{ level = 30, name = "Major Café Expansion" }, { level = 40, name = "Macarons" }, { level = 50, name = "Luxury Furniture" },
+})
+
+Meta.FameTitles = table.freeze({
+	{ rating = 1, name = "Unknown Café" }, { rating = 1.7, name = "Neighborhood Café" },
+	{ rating = 2.3, name = "Neighborhood Favorite" }, { rating = 3, name = "Local Hotspot" },
+	{ rating = 3.5, name = "City Favorite" }, { rating = 4, name = "Viral Café" },
+	{ rating = 4.5, name = "Famous Café" }, { rating = 4.85, name = "World-Famous Café" },
+})
+
+Meta.Challenges = table.freeze({
+	{ id = "ServeOrders", description = "Serve 10 customer orders", target = 10, rewardCash = 150, rewardXP = 80 },
+	{ id = "PerfectOrders", description = "Complete 3 perfect orders", target = 3, rewardCash = 200, rewardXP = 100 },
+	{ id = "EarnCash", description = "Earn $300 from orders", target = 300, rewardCash = 125, rewardXP = 75 },
+	{ id = "MakeAffogato", description = "Make 5 affogatos", target = 5, rewardCash = 175, rewardXP = 90 },
+})
+
+Meta.Gamepasses = table.freeze({ VIP = 0, ExtraEmployeeSlot = 0, PremiumDecor = 0, CafeCat = 0 })
+Meta.DeveloperProducts = table.freeze({ EmergencyRestock = 0, CashSmall = 0, CashMedium = 0, CashLarge = 0, Earnings15 = 0, Earnings30 = 0, InstantDelivery = 0 })
+
+return table.freeze(Meta)
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="5">
+        <Properties>
+          <string name="Name">Recipes</string>
+          <string name="Source"><![CDATA[--!strict
+
+export type Recipe = {
+	id: string,
+	displayName: string,
+	category: "Drink" | "Bakery" | "Affogato",
+	price: number,
+	steps: { string },
+	station: string,
+	ingredients: { [string]: number },
+	unlockLevel: number?,
+}
+
+local list: { Recipe } = {
+	{ id = "Espresso", displayName = "Espresso", category = "Drink", price = 5, steps = { "SelectCup", "PullEspresso" }, station = "Coffee", ingredients = { CoffeeBeans = 1 } },
+	{ id = "Latte", displayName = "Latte", category = "Drink", price = 7, steps = { "SelectCup", "PullEspresso", "AddMilk" }, station = "Coffee", ingredients = { CoffeeBeans = 1, Milk = 1 } },
+	{ id = "CaramelLatte", displayName = "Caramel Latte", category = "Drink", price = 8, steps = { "SelectCup", "PullEspresso", "AddMilk", "AddCaramel" }, station = "Coffee", ingredients = { CoffeeBeans = 1, Milk = 1, Syrup = 1 }, unlockLevel = 3 },
+	{ id = "IcedLatte", displayName = "Iced Latte", category = "Drink", price = 8, steps = { "SelectIcedCup", "AddIce", "PullEspresso", "AddMilk" }, station = "Coffee", ingredients = { CoffeeBeans = 1, Milk = 1 }, unlockLevel = 2 },
+	{ id = "ClassicAffogato", displayName = "Classic Vanilla Affogato", category = "Affogato", price = 10, steps = { "SelectVanilla", "ScoopGelato", "PullEspresso", "PourEspresso" }, station = "Affogato", ingredients = { VanillaGelato = 1, CoffeeBeans = 1 } },
+	{ id = "ChocolateAffogato", displayName = "Chocolate Mocha Affogato", category = "Affogato", price = 12, steps = { "SelectChocolate", "ScoopGelato", "PullEspresso", "PourEspresso", "AddChocolate" }, station = "Affogato", ingredients = { ChocolateGelato = 1, CoffeeBeans = 1, Chocolate = 1 }, unlockLevel = 5 },
+	{ id = "Cookie", displayName = "Chocolate Chip Cookie", category = "Bakery", price = 4, steps = { "SelectCookieDough", "PortionDough", "Bake" }, station = "Bakery", ingredients = { CookieDough = 1 } },
+	{ id = "Croissant", displayName = "Croissant", category = "Bakery", price = 5, steps = { "SelectPastryDough", "ShapeDough", "Bake" }, station = "Bakery", ingredients = { PastryDough = 1 } },
+	{ id = "Muffin", displayName = "Blueberry Muffin", category = "Bakery", price = 5, steps = { "SelectMuffinBatter", "PortionBatter", "Bake" }, station = "Bakery", ingredients = { MuffinBatter = 1 }, unlockLevel = 2 },
+}
+
+local byId: { [string]: Recipe } = {}
+for _, recipe in list do
+	byId[recipe.id] = table.freeze(recipe)
+end
+
+return table.freeze({
+	List = table.freeze(list),
+	ById = table.freeze(byId),
+})
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="6">
+        <Properties>
+          <string name="Name">Remotes</string>
+          <string name="Source"><![CDATA[--!strict
+
+return table.freeze({
+	Folder = "AffogatoRemotes",
+	State = "State",
+	Action = "Action",
+	Preparation = "Preparation",
+	Notify = "Notify",
+})
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="7">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Script" referent="8">
+      <Properties>
+        <string name="Name">AffogatoServer</string>
+        <token name="RunContext">0</token>
+        <string name="Source"><![CDATA[--!strict
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local shared = ReplicatedStorage:WaitForChild("Affogato")
+local RemoteNames = require(shared.Remotes)
+local Recipes = require(shared.Recipes)
+local Economy = require(shared.Economy)
+local Meta = require(shared.Meta)
+local ProfileService = require(script.ProfileService)
+local WorldService = require(script.WorldService)
+local DayService = require(script.DayService)
+local OrderService = require(script.OrderService)
+local PreparationService = require(script.PreparationService)
+local EconomyService = require(script.EconomyService)
+local StaffService = require(script.StaffService)
+local BuildService = require(script.BuildService)
+local EventService = require(script.EventService)
+local ReputationService = require(script.ReputationService)
+local ProgressionService = require(script.ProgressionService)
+local MonetizationService = require(script.MonetizationService)
+
+local remoteFolder = Instance.new("Folder")
+remoteFolder.Name = RemoteNames.Folder
+remoteFolder.Parent = ReplicatedStorage
+
+local stateRemote = Instance.new("RemoteEvent")
+stateRemote.Name = RemoteNames.State
+stateRemote.Parent = remoteFolder
+local actionRemote = Instance.new("RemoteFunction")
+actionRemote.Name = RemoteNames.Action
+actionRemote.Parent = remoteFolder
+local preparationRemote = Instance.new("RemoteFunction")
+preparationRemote.Name = RemoteNames.Preparation
+preparationRemote.Parent = remoteFolder
+local notifyRemote = Instance.new("RemoteEvent")
+notifyRemote.Name = RemoteNames.Notify
+notifyRemote.Parent = remoteFolder
+
+WorldService.Build()
+ProfileService.Start()
+EventService.Start()
+BuildService.Start(ProfileService, WorldService)
+ReputationService.Start(ProfileService, BuildService)
+ProgressionService.Start(ProfileService)
+MonetizationService.Start(ProfileService)
+EconomyService.Start(ProfileService, WorldService, EventService)
+PreparationService.Start(EconomyService, ProfileService)
+DayService.Start()
+OrderService.Start(WorldService, DayService, EventService, ProfileService)
+StaffService.Start(ProfileService, EconomyService, PreparationService, OrderService)
+
+local function serializeState(player: Player)
+	local profile = ProfileService.Get(player)
+	if not profile then return nil end
+	local orders = {}
+	for _, order in OrderService.GetQueue() do
+		local names = {}
+		for _, id in order.items do table.insert(names, Recipes.ById[id].displayName) end
+		table.insert(orders, { id = order.id, items = names, happiness = order.happiness, customerType = order.customerType })
+	end
+	local held = {}
+	for _, item in PreparationService.GetPrepared(player) do
+		table.insert(held, { name = Recipes.ById[item.recipeId].displayName, quality = item.quality })
+	end
+	local inventory = {}
+	for id, ingredient in Economy.Ingredients do
+		table.insert(inventory, { id = id, name = ingredient.name, amount = profile.inventory[id], quality = profile.ingredientQuality[id] })
+	end
+	table.sort(inventory, function(a, b) return a.name < b.name end)
+	local equipment = {}
+	for id, item in Economy.Equipment do
+		local tier = profile.equipment[id]
+		local nextTier = item.tiers[tier + 1]
+		table.insert(equipment, { id = id, name = item.name, tier = item.tiers[tier].name, nextName = nextTier and nextTier.name, cost = nextTier and nextTier.cost })
+	end
+	local staff = {}
+	for id, candidate in Economy.Staff do
+		local hired = profile.staff[id]
+		table.insert(staff, { id = id, name = candidate.name, role = candidate.role, wage = candidate.wage, hireCost = candidate.hireCost, hired = hired ~= nil, training = hired and hired.training or 0, trainingCost = hired and Economy.Training.costs[hired.training + 1] })
+	end
+	local upgrades = {}
+	for id, upgrade in Economy.PlayerUpgrades do
+		local level = profile.playerUpgrades[id]
+		table.insert(upgrades, { id = id, name = upgrade.name, level = level, cost = upgrade.costs[level + 1] })
+	end
+	local deliveries = {}
+	for _, delivery in profile.pendingDeliveries do
+		table.insert(deliveries, { name = Economy.Ingredients[delivery.ingredientId].name, arrivesIn = math.max(0, delivery.arrivesAt - os.time()) })
+	end
+	local furniture = {}
+	for id, item in Meta.Furniture do table.insert(furniture, { id = id, name = item.name, theme = item.theme, cost = item.cost, ambience = item.ambience, owned = profile.furnitureOwned[id] or 0 }) end
+	local placements = {}
+	for _, placement in profile.furniturePlacements do
+		local item = Meta.Furniture[placement.itemId]
+		table.insert(placements, { id = placement.id, itemId = placement.itemId, name = item.name, x = placement.x, z = placement.z, rotation = placement.rotation })
+	end
+	local challenges = {}
+	for _, progress in profile.dailyChallenges do
+		for _, challenge in Meta.Challenges do if challenge.id == progress.id then table.insert(challenges, { id = progress.id, description = challenge.description, progress = progress.progress, target = progress.target, claimed = progress.claimed, rewardCash = challenge.rewardCash, rewardXP = challenge.rewardXP }) break end end
+	end
+	local activeEvent = EventService.Current
+	local nextExpansion = Meta.Expansions[profile.expansion + 1]
+	local nextUnlock
+	for _, unlock in Meta.LevelUnlocks do if unlock.level > profile.level then nextUnlock = unlock break end end
+	return {
+		cash = profile.cash,
+		xp = profile.xp,
+		level = profile.level,
+		day = DayService.Day,
+		period = DayService.GetPeriod().name,
+		timeLeft = DayService.TimeLeft,
+		orders = orders,
+		held = held,
+		inventory = inventory, equipment = equipment, staff = staff, upgrades = upgrades, deliveries = deliveries,
+		interactionLevel = profile.playerUpgrades.Interaction,
+		reputation = profile.reputation, fame = ReputationService.GetFame(profile.reputation), ambience = BuildService.GetAmbience(player),
+		furniture = furniture, placements = placements, expansion = Meta.Expansions[profile.expansion].name,
+		nextExpansion = nextExpansion and { name = nextExpansion.name, cost = nextExpansion.cost } or nil,
+		challenges = challenges, loginStreak = profile.loginStreak, settings = profile.settings, menu = profile.menu,
+		event = activeEvent and { name = activeEvent.name, description = activeEvent.description, endsIn = math.max(0, activeEvent.endsAt - os.time()) } or nil,
+		gamepasses = profile.purchasedGamepasses,
+		nextUnlock = nextUnlock,
+	}
+end
+
+local function pushState(player: Player)
+	local state = serializeState(player)
+	if state then stateRemote:FireClient(player, state) end
+end
+
+local function pushAll()
+	for _, player in Players:GetPlayers() do pushState(player) end
+end
+
+Players.PlayerAdded:Connect(function(player)
+	ProfileService.Load(player)
+	EconomyService.ApplyCharacter(player)
+	BuildService.LoadPlayer(player)
+	MonetizationService.RefreshPasses(player)
+	local dailyMessage = ProgressionService.OnLoad(player)
+	if dailyMessage then notifyRemote:FireClient(player, dailyMessage, true) end
+	pushState(player)
+end)
+Players.PlayerRemoving:Connect(function(player)
+	PreparationService.Cleanup(player)
+	ProfileService.Save(player)
+	ProfileService.Release(player)
+end)
+for _, player in Players:GetPlayers() do ProfileService.Load(player) EconomyService.ApplyCharacter(player) BuildService.LoadPlayer(player) ProgressionService.OnLoad(player) pushState(player) end
+
+local wagesPaidForDay = DayService.Day
+DayService.Changed.Event:Connect(function()
+	if DayService.Day ~= wagesPaidForDay then
+		wagesPaidForDay = DayService.Day
+		for _, player in Players:GetPlayers() do
+			local message = EconomyService.PayWages(player)
+			if message then notifyRemote:FireClient(player, message, true) end
+		end
+	end
+	pushAll()
+end)
+OrderService.Changed.Event:Connect(pushAll)
+EconomyService.Changed.Event:Connect(function(player) if player then pushState(player) else pushAll() end end)
+BuildService.Changed.Event:Connect(function(player) pushState(player) end)
+ProgressionService.Changed.Event:Connect(function(player) pushState(player) end)
+MonetizationService.Changed.Event:Connect(function(player) pushState(player) end)
+EventService.Changed.Event:Connect(function(event)
+	for _, player in Players:GetPlayers() do notifyRemote:FireClient(player, event and `{event.name}: {event.description}` or "The café event has ended.", true) end
+	pushAll()
+end)
+local function completeOrder(player, message, cash, xp, metrics, staff: boolean?)
+	local ambienceMultiplier = 1 + math.min(BuildService.GetAmbience(player), 100) * 0.001
+	local finalCash = math.floor(cash * MonetizationService.GetEarningsMultiplier(player) * ambienceMultiplier + 0.5)
+	ProfileService.Award(player, finalCash, xp)
+	ReputationService.RecordOrder(player, metrics)
+	ProgressionService.Record(player, "ServeOrders", 1)
+	ProgressionService.Record(player, "EarnCash", finalCash)
+	if metrics.quality >= 0.9 and metrics.speed >= 0.75 then ProgressionService.Record(player, "PerfectOrders", 1) end
+	if metrics.customerType == "Influencer" and metrics.quality >= 0.85 then EventService.StartEvent("ViralPost") end
+	notifyRemote:FireClient(player, staff and `Staff: {message}` or message, true)
+	pushAll()
+end
+StaffService.CompletedOrder.Event:Connect(function(player, message, cash, xp, metrics)
+	completeOrder(player, message, cash, xp, metrics, true)
+end)
+
+actionRemote.OnServerInvoke = function(player: Player, action: string, payload: any)
+	if action == "GetState" then return true, serializeState(player) end
+	if action == "Serve" then
+		local profile = ProfileService.Get(player)
+		local registerTier = profile and profile.equipment.Register or 1
+		local registerSpeed = Economy.Equipment.Register.tiers[registerTier].speed
+		local success, message, cash, xp, metrics = OrderService.TryComplete(PreparationService.GetPrepared(player), registerSpeed)
+		if success then completeOrder(player, message, cash, xp, metrics) else notifyRemote:FireClient(player, message, false) end
+		return success, message
+	end
+	local success, message
+	if action == "OrderSupply" and type(payload) == "table" then success, message = EconomyService.OrderSupply(player, tostring(payload.supplierId), tostring(payload.ingredientId))
+	elseif action == "UpgradeEquipment" then success, message = EconomyService.UpgradeEquipment(player, tostring(payload))
+	elseif action == "UpgradePlayer" then success, message = EconomyService.UpgradePlayer(player, tostring(payload))
+	elseif action == "HireStaff" then success, message = EconomyService.HireStaff(player, tostring(payload))
+	elseif action == "TrainStaff" then success, message = EconomyService.TrainStaff(player, tostring(payload))
+	elseif action == "BuyFurniture" then success, message = BuildService.Buy(player, tostring(payload))
+	elseif action == "PlaceFurniture" and type(payload) == "table" then success, message = BuildService.Place(player, tostring(payload.itemId), tonumber(payload.x) or 0, tonumber(payload.z) or 0, tonumber(payload.rotation))
+	elseif action == "EditFurniture" and type(payload) == "table" then success, message = BuildService.Edit(player, tostring(payload.edit), tostring(payload.placementId), tonumber(payload.x), tonumber(payload.z))
+	elseif action == "ExpandCafe" then success, message = BuildService.Expand(player)
+	elseif action == "ClaimChallenge" then success, message = ProgressionService.Claim(player, tostring(payload))
+	elseif action == "UpdateSetting" and type(payload) == "table" then
+		local profile = ProfileService.Get(player)
+		if profile and profile.settings[payload.key] ~= nil and type(payload.value) == "boolean" then profile.settings[payload.key] = payload.value success, message = true, "Setting updated." end
+	elseif action == "ToggleMenuItem" then
+		local profile = ProfileService.Get(player)
+		local recipeId = tostring(payload)
+		if profile and Recipes.ById[recipeId] and profile.level >= (Recipes.ById[recipeId].unlockLevel or 1) then
+			local found
+			for index, id in profile.menu do if id == recipeId then found = index break end end
+			if found then
+				if #profile.menu <= 1 then success, message = false, "Your menu needs at least one item." else table.remove(profile.menu, found) success, message = true, "Item removed from your menu." end
+			else table.insert(profile.menu, recipeId) success, message = true, "Item added to your menu." end
+		end
+	end
+	if success ~= nil then
+		notifyRemote:FireClient(player, message, success)
+		pushState(player)
+		return success, message
+	end
+	return false, "Unknown action."
+end
+
+preparationRemote.OnServerInvoke = function(player: Player, action: string, payload: any)
+	if action == "Start" and type(payload) == "table" then
+		return PreparationService.StartRecipe(player, tostring(payload.recipeId), tostring(payload.station))
+	elseif action == "Step" then
+		local success, result = PreparationService.CompleteStep(player, tonumber(payload) or 0)
+		if success and type(result) == "table" and result.completed then
+			notifyRemote:FireClient(player, `{result.displayName} ready!`, true)
+			pushState(player)
+			if Recipes.ById[result.recipeId].category == "Affogato" then ProgressionService.Record(player, "MakeAffogato", 1) end
+		end
+		return success, result
+	elseif action == "Cancel" then
+		PreparationService.Cancel(player)
+		return true
+	end
+	return false, "Unknown preparation action."
+end
+]]></string>
+      </Properties>
+      <Item class="ModuleScript" referent="9">
+        <Properties>
+          <string name="Name">BuildService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local HttpService = game:GetService("HttpService")
+local Meta = require(game.ReplicatedStorage.Affogato.Meta)
+
+local BuildService = {}
+BuildService.Changed = Instance.new("BindableEvent")
+local profiles
+local world
+
+local function findPlacement(profile, placementId: string)
+	for index, placement in profile.furniturePlacements do
+		if placement.id == placementId then return placement, index end
+	end
+	return nil, nil
+end
+
+local function validPosition(profile, x: number, z: number, ignoreId: string?): boolean
+	local expansion = Meta.Expansions[profile.expansion]
+	if math.abs(x) > expansion.halfWidth or math.abs(z) > expansion.halfDepth then return false end
+	for _, placement in profile.furniturePlacements do
+		if placement.id ~= ignoreId and placement.x == x and placement.z == z then return false end
+	end
+	return true
+end
+
+function BuildService.GetAmbience(player: Player): number
+	local profile = profiles.Get(player)
+	if not profile then return 0 end
+	local total = 0
+	for _, placement in profile.furniturePlacements do
+		local item = Meta.Furniture[placement.itemId]
+		if item then total += item.ambience end
+	end
+	return total
+end
+
+function BuildService.Buy(player: Player, itemId: string): (boolean, string)
+	local profile = profiles.Get(player)
+	local item = Meta.Furniture[itemId]
+	if not profile or not item then return false, "Unknown furniture." end
+	if profile.cash < item.cost then return false, "You do not have enough cash." end
+	profile.cash -= item.cost
+	profile.furnitureOwned[itemId] = (profile.furnitureOwned[itemId] or 0) + 1
+	BuildService.Changed:Fire(player)
+	return true, `{item.name} added to storage.`
+end
+
+function BuildService.Place(player: Player, itemId: string, rawX: number, rawZ: number, rotation: number?): (boolean, string)
+	local profile = profiles.Get(player)
+	local item = Meta.Furniture[itemId]
+	if not profile or not item then return false, "Unknown furniture." end
+	if (profile.furnitureOwned[itemId] or 0) < 1 then return false, "Buy or store that furniture first." end
+	local x, z = math.round(rawX / 2) * 2, math.round(rawZ / 2) * 2
+	if not validPosition(profile, x, z) then return false, "That grid cell is occupied or outside your café." end
+	local placement = { id = HttpService:GenerateGUID(false), itemId = itemId, x = x, z = z, rotation = math.round((rotation or 0) / 90) * 90 % 360 }
+	table.insert(profile.furniturePlacements, placement)
+	profile.furnitureOwned[itemId] -= 1
+	world.RenderFurniture(player, profile.furniturePlacements)
+	BuildService.Changed:Fire(player)
+	return true, `{item.name} placed.`
+end
+
+function BuildService.Edit(player: Player, action: string, placementId: string, rawX: number?, rawZ: number?): (boolean, string)
+	local profile = profiles.Get(player)
+	if not profile then return false, "Profile unavailable." end
+	local placement, index = findPlacement(profile, placementId)
+	if not placement or not index then return false, "Furniture not found." end
+	local item = Meta.Furniture[placement.itemId]
+	if action == "Rotate" then
+		placement.rotation = (placement.rotation + 90) % 360
+	elseif action == "Move" and rawX and rawZ then
+		local x, z = math.round(rawX / 2) * 2, math.round(rawZ / 2) * 2
+		if not validPosition(profile, x, z, placement.id) then return false, "That grid cell is unavailable." end
+		placement.x, placement.z = x, z
+	elseif action == "Store" then
+		profile.furnitureOwned[placement.itemId] = (profile.furnitureOwned[placement.itemId] or 0) + 1
+		table.remove(profile.furniturePlacements, index)
+	elseif action == "Sell" then
+		profile.cash += math.floor(item.cost * 0.5)
+		table.remove(profile.furniturePlacements, index)
+	else
+		return false, "Unknown build action."
+	end
+	world.RenderFurniture(player, profile.furniturePlacements)
+	BuildService.Changed:Fire(player)
+	return true, action == "Sell" and `Sold {item.name} for ${math.floor(item.cost * 0.5)}.` or `{item.name}: {action:lower()} complete.`
+end
+
+function BuildService.Expand(player: Player): (boolean, string)
+	local profile = profiles.Get(player)
+	if not profile then return false, "Profile unavailable." end
+	local nextExpansion = Meta.Expansions[profile.expansion + 1]
+	if not nextExpansion then return false, "Your café is fully expanded." end
+	if profile.cash < nextExpansion.cost then return false, "You do not have enough cash." end
+	profile.cash -= nextExpansion.cost
+	profile.expansion += 1
+	world.RenderExpansion(player, profile.expansion)
+	BuildService.Changed:Fire(player)
+	return true, `{nextExpansion.name} unlocked!`
+end
+
+function BuildService.LoadPlayer(player: Player)
+	local profile = profiles.Get(player)
+	if profile then world.RenderExpansion(player, profile.expansion) world.RenderFurniture(player, profile.furniturePlacements) end
+end
+
+function BuildService.Start(profileService, worldService)
+	profiles, world = profileService, worldService
+end
+
+return BuildService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="10">
+        <Properties>
+          <string name="Name">DayService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Config = require(game.ReplicatedStorage.Affogato.Config)
+
+local DayService = { Day = 1, PeriodIndex = 1, TimeLeft = Config.DayPeriods[1].duration }
+DayService.Changed = Instance.new("BindableEvent")
+
+function DayService.GetPeriod()
+	return Config.DayPeriods[DayService.PeriodIndex]
+end
+
+function DayService.Start()
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			DayService.TimeLeft -= 1
+			if DayService.TimeLeft <= 0 then
+				DayService.PeriodIndex += 1
+				if DayService.PeriodIndex > #Config.DayPeriods then
+					DayService.PeriodIndex = 1
+					DayService.Day += 1
+				end
+				DayService.TimeLeft = DayService.GetPeriod().duration
+			end
+			DayService.Changed:Fire()
+		end
+	end)
+end
+
+return DayService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="11">
+        <Properties>
+          <string name="Name">EconomyService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Players = game:GetService("Players")
+
+local Config = require(game.ReplicatedStorage.Affogato.Config)
+local Economy = require(game.ReplicatedStorage.Affogato.Economy)
+local Recipes = require(game.ReplicatedStorage.Affogato.Recipes)
+
+local EconomyService = {}
+EconomyService.Changed = Instance.new("BindableEvent")
+local profiles
+local worldService
+local eventService
+
+local function profileFor(player: Player)
+	return profiles.Get(player)
+end
+
+function EconomyService.Spend(player: Player, amount: number): boolean
+	local profile = profileFor(player)
+	if not profile or profile.cash < amount then return false end
+	profile.cash -= amount
+	return true
+end
+
+function EconomyService.OrderSupply(player: Player, supplierId: string, ingredientId: string): (boolean, string)
+	local profile = profileFor(player)
+	local supplier = Economy.Suppliers[supplierId]
+	local product = supplier and supplier.products[ingredientId]
+	if not profile or not supplier or not product then return false, "That supplier item does not exist." end
+	if profile.level < supplier.unlockLevel then return false, `Reach level {supplier.unlockLevel} to use this supplier.` end
+	local cost = math.floor(product.cost * (eventService and eventService.GetModifier("supplierDiscount") or 1) + 0.5)
+	if not EconomyService.Spend(player, cost) then return false, "You do not have enough cash." end
+	table.insert(profile.pendingDeliveries, {
+		ingredientId = ingredientId, amount = product.amount, quality = supplier.quality,
+		arrivesAt = os.time() + supplier.deliverySeconds * (eventService and eventService.GetModifier("deliveryMultiplier") or 1), supplier = supplier.name,
+	})
+	EconomyService.Changed:Fire(player)
+	return true, `{Economy.Ingredients[ingredientId].name} ordered from {supplier.name}.`
+end
+
+function EconomyService.ProcessDeliveries(player: Player): { string }
+	local profile = profileFor(player)
+	local messages = {}
+	if not profile then return messages end
+	for index = #profile.pendingDeliveries, 1, -1 do
+		local delivery = profile.pendingDeliveries[index]
+		local arrivesAt = tonumber(delivery.arrivesAt)
+		if arrivesAt and arrivesAt <= os.time() and Economy.Ingredients[delivery.ingredientId] then
+			local id = delivery.ingredientId
+			local oldAmount = profile.inventory[id]
+			local newAmount = oldAmount + delivery.amount
+			profile.ingredientQuality[id] = ((profile.ingredientQuality[id] * oldAmount) + (delivery.quality * delivery.amount)) / math.max(newAmount, 1)
+			profile.inventory[id] = newAmount
+			table.remove(profile.pendingDeliveries, index)
+			table.insert(messages, `{Economy.Ingredients[id].name} delivery arrived (+{delivery.amount}).`)
+			if worldService then worldService.ShowDelivery(player, Economy.Ingredients[id].name) end
+		end
+	end
+	if #messages > 0 then EconomyService.Changed:Fire(player) end
+	return messages
+end
+
+function EconomyService.ConsumeRecipe(player: Player, recipeId: string): (boolean, string, number)
+	local profile = profileFor(player)
+	local recipe = Recipes.ById[recipeId]
+	if not profile or not recipe then return false, "Unknown recipe.", 0 end
+	for id, amount in recipe.ingredients do
+		if (profile.inventory[id] or 0) < amount then return false, `Out of {Economy.Ingredients[id].name}.`, 0 end
+	end
+	local totalQuality, units = 0, 0
+	for id, amount in recipe.ingredients do
+		profile.inventory[id] -= amount
+		totalQuality += profile.ingredientQuality[id] * amount
+		units += amount
+	end
+	EconomyService.Changed:Fire(player)
+	return true, "Ingredients reserved.", totalQuality / math.max(units, 1)
+end
+
+function EconomyService.RefundRecipe(player: Player, recipeId: string)
+	local profile = profileFor(player)
+	local recipe = Recipes.ById[recipeId]
+	if not profile or not recipe then return end
+	for id, amount in recipe.ingredients do profile.inventory[id] += amount end
+	EconomyService.Changed:Fire(player)
+end
+
+function EconomyService.UpgradeEquipment(player: Player, equipmentId: string): (boolean, string)
+	local profile = profileFor(player)
+	local equipment = Economy.Equipment[equipmentId]
+	if not profile or not equipment then return false, "Unknown equipment." end
+	local current = profile.equipment[equipmentId] or 1
+	local nextTier = equipment.tiers[current + 1]
+	if not nextTier then return false, "That equipment is already maxed." end
+	if not EconomyService.Spend(player, nextTier.cost) then return false, "You do not have enough cash." end
+	profile.equipment[equipmentId] = current + 1
+	EconomyService.Changed:Fire(player)
+	return true, `{equipment.name} upgraded to {nextTier.name}!`
+end
+
+function EconomyService.UpgradePlayer(player: Player, upgradeId: string): (boolean, string)
+	local profile = profileFor(player)
+	local upgrade = Economy.PlayerUpgrades[upgradeId]
+	if not profile or not upgrade then return false, "Unknown player upgrade." end
+	local level = profile.playerUpgrades[upgradeId] or 0
+	if level >= upgrade.maxLevel then return false, "That skill is already maxed." end
+	local cost = upgrade.costs[level + 1]
+	if not EconomyService.Spend(player, cost) then return false, "You do not have enough cash." end
+	profile.playerUpgrades[upgradeId] = level + 1
+	EconomyService.ApplyCharacter(player)
+	EconomyService.Changed:Fire(player)
+	return true, `{upgrade.name} upgraded to level {level + 1}!`
+end
+
+function EconomyService.HireStaff(player: Player, staffId: string): (boolean, string)
+	local profile = profileFor(player)
+	local candidate = Economy.Staff[staffId]
+	if not profile or not candidate then return false, "Unknown employee." end
+	if profile.staff[staffId] then return false, "That employee already works here." end
+	local count = 0
+	for _ in profile.staff do count += 1 end
+	local slots = Config.BaseStaffSlots + (profile.purchasedGamepasses.ExtraEmployeeSlot and 1 or 0)
+	if count >= slots then return false, "All employee slots are full." end
+	if not EconomyService.Spend(player, candidate.hireCost) then return false, "You do not have enough cash." end
+	profile.staff[staffId] = { training = 0 }
+	EconomyService.Changed:Fire(player)
+	return true, `{candidate.name} joined as your {candidate.role}!`
+end
+
+function EconomyService.TrainStaff(player: Player, staffId: string): (boolean, string)
+	local profile = profileFor(player)
+	local employee = profile and profile.staff[staffId]
+	local candidate = Economy.Staff[staffId]
+	if not profile or not employee or not candidate then return false, "Hire that employee first." end
+	if employee.training >= Economy.Training.maxLevel then return false, "That employee is fully trained." end
+	local cost = Economy.Training.costs[employee.training + 1]
+	if not EconomyService.Spend(player, cost) then return false, "You do not have enough cash." end
+	employee.training += 1
+	EconomyService.Changed:Fire(player)
+	return true, `{candidate.name} completed training level {employee.training}!`
+end
+
+function EconomyService.PayWages(player: Player): string?
+	local profile = profileFor(player)
+	if not profile then return nil end
+	local wages = 0
+	for id in profile.staff do wages += Economy.Staff[id].wage end
+	if wages == 0 then return nil end
+	local paid = math.min(wages, profile.cash)
+	profile.cash -= paid
+	EconomyService.Changed:Fire(player)
+	return paid == wages and `Staff wages paid: ${wages}.` or `Only ${paid} of ${wages} in staff wages could be paid.`
+end
+
+function EconomyService.ApplyCharacter(player: Player)
+	local profile = profileFor(player)
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if profile and humanoid then humanoid.WalkSpeed = Config.BaseWalkSpeed * (1 + 0.05 * profile.playerUpgrades.Movement) end
+end
+
+function EconomyService.Start(profileService, world, events)
+	profiles = profileService
+	worldService = world
+	eventService = events
+	Players.PlayerAdded:Connect(function(player)
+		player.CharacterAdded:Connect(function() task.wait() EconomyService.ApplyCharacter(player) end)
+	end)
+	task.spawn(function()
+		while task.wait(1) do
+			for _, player in Players:GetPlayers() do EconomyService.ProcessDeliveries(player) end
+		end
+	end)
+end
+
+return EconomyService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="12">
+        <Properties>
+          <string name="Name">EventService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Meta = require(game.ReplicatedStorage.Affogato.Meta)
+
+local EventService = { Current = nil :: any }
+EventService.Changed = Instance.new("BindableEvent")
+
+function EventService.GetModifier(name: string): number
+	local current = EventService.Current
+	if not current or current.endsAt <= os.time() then return 1 end
+	return current.data[name] or 1
+end
+
+function EventService.StartEvent(eventId: string?)
+	local ids = {}
+	for id in Meta.Events do table.insert(ids, id) end
+	eventId = eventId or ids[math.random(1, #ids)]
+	local data = Meta.Events[eventId]
+	if not data then return end
+	EventService.Current = { id = eventId, name = data.name, description = data.description, endsAt = os.time() + data.duration, data = data }
+	EventService.Changed:Fire(EventService.Current)
+	task.delay(data.duration, function()
+		if EventService.Current and EventService.Current.id == eventId then EventService.Current = nil EventService.Changed:Fire(nil) end
+	end)
+end
+
+function EventService.Start()
+	task.spawn(function()
+		task.wait(45)
+		while true do
+			EventService.StartEvent()
+			task.wait(math.random(210, 330))
+		end
+	end)
+end
+
+return EventService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="13">
+        <Properties>
+          <string name="Name">MonetizationService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+
+local Economy = require(game.ReplicatedStorage.Affogato.Economy)
+local Meta = require(game.ReplicatedStorage.Affogato.Meta)
+
+local MonetizationService = {}
+MonetizationService.Changed = Instance.new("BindableEvent")
+local profiles
+
+function MonetizationService.RefreshPasses(player: Player)
+	local profile = profiles.Get(player)
+	if not profile then return end
+	for name, passId in Meta.Gamepasses do
+		if passId > 0 then
+			local success, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, passId)
+			if success then profile.purchasedGamepasses[name] = owns end
+		end
+	end
+	MonetizationService.Changed:Fire(player)
+end
+
+function MonetizationService.GetEarningsMultiplier(player: Player): number
+	local profile = profiles.Get(player)
+	if not profile then return 1 end
+	return (profile.purchasedGamepasses.VIP and 1.1 or 1) * (profile.earningsBoostEndsAt > os.time() and 2 or 1)
+end
+
+local function grantProduct(player: Player, productId: number): boolean
+	local profile = profiles.Get(player)
+	if not profile then return false end
+	if productId == Meta.DeveloperProducts.EmergencyRestock and productId > 0 then
+		for id in Economy.Ingredients do profile.inventory[id] = math.max(profile.inventory[id], 20) end
+	elseif productId == Meta.DeveloperProducts.CashSmall and productId > 0 then profile.cash += 500
+	elseif productId == Meta.DeveloperProducts.CashMedium and productId > 0 then profile.cash += 2000
+	elseif productId == Meta.DeveloperProducts.CashLarge and productId > 0 then profile.cash += 6000
+	elseif productId == Meta.DeveloperProducts.Earnings15 and productId > 0 then profile.earningsBoostEndsAt = math.max(profile.earningsBoostEndsAt, os.time()) + 15 * 60
+	elseif productId == Meta.DeveloperProducts.Earnings30 and productId > 0 then profile.earningsBoostEndsAt = math.max(profile.earningsBoostEndsAt, os.time()) + 30 * 60
+	elseif productId == Meta.DeveloperProducts.InstantDelivery and productId > 0 then
+		for _, delivery in profile.pendingDeliveries do delivery.arrivesAt = os.time() end
+	else return false end
+	MonetizationService.Changed:Fire(player)
+	return true
+end
+
+function MonetizationService.Start(profileService)
+	profiles = profileService
+	MarketplaceService.ProcessReceipt = function(receipt)
+		local player = Players:GetPlayerByUserId(receipt.PlayerId)
+		if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
+		return grantProduct(player, receipt.ProductId) and Enum.ProductPurchaseDecision.PurchaseGranted or Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+end
+
+return MonetizationService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="14">
+        <Properties>
+          <string name="Name">OrderService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Config = require(game.ReplicatedStorage.Affogato.Config)
+local Recipes = require(game.ReplicatedStorage.Affogato.Recipes)
+local Meta = require(game.ReplicatedStorage.Affogato.Meta)
+
+local OrderService = {}
+OrderService.Changed = Instance.new("BindableEvent")
+
+export type Order = {
+	id: number,
+	items: { string },
+	createdAt: number,
+	patience: number,
+	happiness: number,
+	tipPotential: number,
+	model: Model,
+	customerType: string,
+	spendingMultiplier: number,
+}
+
+local queue: { Order } = {}
+local nextId = 1
+local worldService
+local dayService
+local eventService
+local profileService
+
+local function serverReputation(): number
+	local total, count = 0, 0
+	for _, player in game:GetService("Players"):GetPlayers() do
+		local profile = profileService and profileService.Get(player)
+		if profile then total += profile.reputation count += 1 end
+	end
+	return count > 0 and total / count or 1
+end
+
+local function selectCustomerType()
+	if eventService.Current and eventService.Current.id == "SchoolRush" and math.random() < 0.7 then return { id = "Student", data = Meta.CustomerTypes.Student } end
+	if eventService.Current and eventService.Current.id == "BirthdayParty" and math.random() < 0.65 then return { id = "ParentChild", data = Meta.CustomerTypes.ParentChild } end
+	local reputation = serverReputation()
+	local choices = {}
+	for id, customer in Meta.CustomerTypes do
+		if reputation >= (customer.minReputation or 1) and (not customer.rare or math.random() < 0.08) then table.insert(choices, { id = id, data = customer }) end
+	end
+	return choices[math.random(1, #choices)]
+end
+
+local function selectItem(preferences: { string }, category: string?): string
+	local choices = {}
+	local enabled = {}
+	for _, player in game:GetService("Players"):GetPlayers() do
+		local profile = profileService and profileService.Get(player)
+		if profile then for _, id in profile.menu do enabled[id] = true end end
+	end
+	for _, id in preferences do
+		local recipe = Recipes.ById[id]
+		if recipe and (next(enabled) == nil or enabled[id]) and (not category or recipe.category == category) then table.insert(choices, id) end
+	end
+	if #choices == 0 then
+		for _, recipe in Recipes.List do
+			if (next(enabled) == nil or enabled[recipe.id]) and (not category or recipe.category == category) then table.insert(choices, recipe.id) end
+		end
+	end
+	if #choices == 0 then for _, recipe in Recipes.List do if not category or recipe.category == category then table.insert(choices, recipe.id) end end end
+	return choices[math.random(1, #choices)]
+end
+
+local function refreshPositions()
+	for index, order in queue do
+		if order.model.PrimaryPart then
+			order.model:PivotTo(CFrame.new(0, 3, 4 + index * 4))
+		end
+	end
+end
+
+function OrderService.GetQueue(): { Order }
+	return queue
+end
+
+function OrderService.Spawn()
+	if #queue >= Config.MaximumQueueSize then return end
+	local period = dayService.GetPeriod()
+	local customer = selectCustomerType()
+	local preferences = period.preferences
+	if eventService.Current and eventService.Current.id == "HeatWave" then preferences = { "IcedLatte", "ClassicAffogato", "ChocolateAffogato" }
+	elseif eventService.Current and eventService.Current.id == "RainyDay" then preferences = { "Espresso", "Latte", "Croissant", "Cookie" } end
+	local items = { selectItem(preferences) }
+	if customer.id == "ParentChild" or math.random() < 0.38 then
+		local first = Recipes.ById[items[1]]
+		local secondCategory = first.category == "Bakery" and "Drink" or "Bakery"
+		table.insert(items, selectItem(period.preferences, secondCategory))
+	end
+	local order: Order = {
+		id = nextId,
+		items = items,
+		createdAt = workspace:GetServerTimeNow(),
+		patience = Config.CustomerPatienceSeconds * customer.data.patience,
+		happiness = 100,
+		tipPotential = math.random(15, 30) / 100 * customer.data.tip,
+		model = worldService.CreateCustomer(nextId, #queue + 1),
+		customerType = customer.data.name,
+		spendingMultiplier = customer.data.spending,
+	}
+	nextId += 1
+	table.insert(queue, order)
+	OrderService.Changed:Fire()
+end
+
+function OrderService.TryComplete(prepared: { any }, serviceSpeedMultiplier: number?): (boolean, string, number, number, any)
+	local order = queue[1]
+	if not order then return false, "There is no customer waiting.", 0, 0, nil end
+	if #prepared < #order.items then return false, "Prepare every item on the ticket first.", 0, 0, nil end
+	local used = {}
+	local accuracy = 1
+	local qualityTotal = 0
+	for _, requested in order.items do
+		local match
+		for index, item in prepared do
+			if not used[index] and item.recipeId == requested then match = index break end
+		end
+		if match then
+			used[match] = true
+			qualityTotal += prepared[match].quality
+		else
+			accuracy = 0
+		end
+	end
+	if accuracy == 0 then return false, "That is not the next customer's order.", 0, 0, nil end
+	local elapsed = (workspace:GetServerTimeNow() - order.createdAt) / (serviceSpeedMultiplier or 1)
+	local speed = math.clamp(1 - elapsed / order.patience, 0, 1)
+	local quality = qualityTotal / #order.items
+	local subtotal = 0
+	for _, id in order.items do subtotal += Recipes.ById[id].price end
+	subtotal = math.floor(subtotal * order.spendingMultiplier + 0.5)
+	local tip = math.floor(subtotal * order.tipPotential * (0.35 + 0.35 * speed + 0.3 * quality) + 0.5)
+	local cash = subtotal + tip
+	local xp = 10 * #order.items + (quality >= 0.9 and 5 or 0)
+	for index = #prepared, 1, -1 do if used[index] then table.remove(prepared, index) end end
+	table.remove(queue, 1)
+	order.model:Destroy()
+	refreshPositions()
+	OrderService.Changed:Fire()
+	local score = speed * 0.4 + quality * 0.6
+	local reaction = score >= 0.9 and "This is SO good!" or score >= 0.6 and "Thank you!" or "I've been waiting forever!"
+	return true, `{order.customerType}: “{reaction}” +${cash} (${tip} tip)`, cash, xp, { accuracy = accuracy, speed = speed, quality = quality, customerType = order.customerType }
+end
+
+function OrderService.Start(world, day, events, profiles)
+	worldService = world
+	dayService = day
+	eventService = events
+	profileService = profiles
+	OrderService.Spawn()
+	task.spawn(function()
+		while true do
+			task.wait(dayService.GetPeriod().spawnInterval * eventService.GetModifier("spawnMultiplier"))
+			OrderService.Spawn()
+		end
+	end)
+	task.spawn(function()
+		while task.wait(1) do
+			local changed = false
+			for index = #queue, 1, -1 do
+				local order = queue[index]
+				local elapsed = workspace:GetServerTimeNow() - order.createdAt
+				order.happiness = math.floor(math.clamp(100 * (1 - elapsed / order.patience), 0, 100))
+				if elapsed >= order.patience then
+					order.model:Destroy()
+					table.remove(queue, index)
+					changed = true
+				end
+			end
+			if changed then refreshPositions() OrderService.Changed:Fire() end
+		end
+	end)
+end
+
+return OrderService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="15">
+        <Properties>
+          <string name="Name">PreparationService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Recipes = require(game.ReplicatedStorage.Affogato.Recipes)
+
+local PreparationService = {}
+
+type Session = { recipeId: string, step: number, qualities: { number }, startedAt: number, ingredientQuality: number }
+local sessions: { [Player]: Session } = {}
+local prepared: { [Player]: { any } } = {}
+local lastAction: { [Player]: number } = {}
+local economyService
+local profileService
+
+function PreparationService.GetPrepared(player: Player)
+	prepared[player] = prepared[player] or {}
+	return prepared[player]
+end
+
+function PreparationService.StartRecipe(player: Player, recipeId: string, station: string): (boolean, any)
+	local recipe = Recipes.ById[recipeId]
+	if not recipe or recipe.station ~= station then return false, "That recipe is not available here." end
+	if sessions[player] then return false, "Finish your current item first." end
+	local profile = profileService.Get(player)
+	if profile and profile.level < (recipe.unlockLevel or 1) then return false, `Reach level {recipe.unlockLevel} to unlock {recipe.displayName}.` end
+	local capacity = 1 + (profile and profile.playerUpgrades.Carry or 0)
+	if #PreparationService.GetPrepared(player) >= capacity then return false, `Your tray is full ({capacity} items).` end
+	local consumed, message, ingredientQuality = economyService.ConsumeRecipe(player, recipeId)
+	if not consumed then return false, message end
+	sessions[player] = { recipeId = recipeId, step = 1, qualities = {}, startedAt = os.clock(), ingredientQuality = ingredientQuality }
+	return true, { recipeId = recipeId, displayName = recipe.displayName, step = recipe.steps[1], stepNumber = 1, totalSteps = #recipe.steps }
+end
+
+function PreparationService.CompleteStep(player: Player, reportedQuality: number): (boolean, any)
+	local session = sessions[player]
+	if not session then return false, "Start a recipe at a station." end
+	local now = os.clock()
+	if now - (lastAction[player] or 0) < 0.2 then return false, "Slow down." end
+	lastAction[player] = now
+	local recipe = Recipes.ById[session.recipeId]
+	local quality = math.clamp(tonumber(reportedQuality) or 0, 0, 1)
+	if recipe.steps[session.step] == "Bake" then
+		-- A short server-enforced bake keeps the prototype forgiving and non-blocking.
+		local profile = profileService.Get(player)
+		local ovenTier = profile and profile.equipment.Oven or 1
+		local oven = require(game.ReplicatedStorage.Affogato.Economy).Equipment.Oven.tiers[ovenTier]
+		if now - session.startedAt < 4 / oven.speed then return false, "The pastry needs a little longer in the oven." end
+	end
+	table.insert(session.qualities, quality)
+	session.step += 1
+	if session.step <= #recipe.steps then
+		return true, { recipeId = recipe.id, displayName = recipe.displayName, step = recipe.steps[session.step], stepNumber = session.step, totalSteps = #recipe.steps }
+	end
+	local total = 0
+	for _, score in session.qualities do total += score end
+	local interactionQuality = total / #session.qualities
+	local profile = profileService.Get(player)
+	local bonus = 0
+	if recipe.station == "Coffee" or recipe.station == "Affogato" then
+		local tier = profile and profile.equipment.EspressoMachine or 1
+		bonus = require(game.ReplicatedStorage.Affogato.Economy).Equipment.EspressoMachine.tiers[tier].quality or 0
+	end
+	local finalQuality = math.clamp(interactionQuality * 0.6 + session.ingredientQuality * 0.4 + bonus, 0, 1)
+	local inventory = PreparationService.GetPrepared(player)
+	table.insert(inventory, { recipeId = recipe.id, quality = finalQuality })
+	sessions[player] = nil
+	return true, { completed = true, recipeId = recipe.id, displayName = recipe.displayName, quality = finalQuality }
+end
+
+function PreparationService.Cancel(player: Player)
+	local session = sessions[player]
+	if session then economyService.RefundRecipe(player, session.recipeId) end
+	sessions[player] = nil
+end
+
+function PreparationService.Cleanup(player: Player)
+	PreparationService.Cancel(player)
+	prepared[player] = nil
+	lastAction[player] = nil
+end
+
+function PreparationService.AddPrepared(player: Player, recipeId: string, quality: number): boolean
+	local profile = profileService.Get(player)
+	local inventory = PreparationService.GetPrepared(player)
+	if #inventory >= 1 + (profile and profile.playerUpgrades.Carry or 0) then return false end
+	table.insert(inventory, { recipeId = recipeId, quality = math.clamp(quality, 0, 1) })
+	return true
+end
+
+function PreparationService.Start(economy, profiles)
+	economyService = economy
+	profileService = profiles
+end
+
+return PreparationService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="16">
+        <Properties>
+          <string name="Name">ProfileService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+
+local Config = require(game.ReplicatedStorage.Affogato.Config)
+local Economy = require(game.ReplicatedStorage.Affogato.Economy)
+local Meta = require(game.ReplicatedStorage.Affogato.Meta)
+
+export type Profile = {
+	cash: number,
+	xp: number,
+	level: number,
+	completedOrders: number,
+	inventory: { [string]: number },
+	ingredientQuality: { [string]: number },
+	equipment: { [string]: number },
+	playerUpgrades: { [string]: number },
+	staff: { [string]: { training: number } },
+	pendingDeliveries: { any },
+	reputation: number,
+	reputationSamples: number,
+	lastServiceScore: number,
+	furnitureOwned: { [string]: number },
+	furniturePlacements: { any },
+	expansion: number,
+	challengeDay: number,
+	dailyChallenges: { any },
+	lastLoginDay: number,
+	loginStreak: number,
+	menu: { string },
+	settings: { [string]: any },
+	purchasedGamepasses: { [string]: boolean },
+	earningsBoostEndsAt: number,
+}
+
+local ProfileService = {}
+local store = DataStoreService:GetDataStore(Config.DataStoreName)
+local backupStore = DataStoreService:GetDataStore(Config.DataStoreName .. "_Backup")
+local profiles: { [Player]: Profile } = {}
+
+local function startingInventory()
+	local result = {}
+	local quality = {}
+	for id, ingredient in Economy.Ingredients do
+		result[id] = ingredient.starting
+		quality[id] = 0.82
+	end
+	return result, quality
+end
+
+local function copyDefault(): Profile
+	local inventory, quality = startingInventory()
+	return {
+		cash = Config.StartingCash, xp = 0, level = 1, completedOrders = 0,
+		inventory = inventory, ingredientQuality = quality,
+		equipment = { EspressoMachine = 1, Oven = 1, GelatoDisplay = 1, BakeryCase = 1, Register = 1 },
+		playerUpgrades = { Movement = 0, Carry = 0, Interaction = 0 }, staff = {}, pendingDeliveries = {},
+		reputation = 1, reputationSamples = 0, lastServiceScore = 0,
+		furnitureOwned = { CozyTable = 2, WoodChair = 4 }, furniturePlacements = {}, expansion = 1,
+		challengeDay = 0, dailyChallenges = {}, lastLoginDay = 0, loginStreak = 0,
+		menu = { "Espresso", "Latte", "ClassicAffogato", "Cookie", "Croissant" },
+		settings = { music = true, sound = true, reducedMotion = false }, purchasedGamepasses = {}, earningsBoostEndsAt = 0,
+	}
+end
+
+local function copyNumbers(target, source)
+	if type(source) ~= "table" then return end
+	for id in target do target[id] = math.max(0, math.floor(tonumber(source[id]) or target[id])) end
+end
+
+local function copyQuality(target, source)
+	if type(source) ~= "table" then return end
+	for id in target do target[id] = math.clamp(tonumber(source[id]) or target[id], 0, 1) end
+end
+
+function ProfileService.Get(player: Player): Profile?
+	return profiles[player]
+end
+
+function ProfileService.Load(player: Player): Profile
+	local profile = copyDefault()
+	local key = `player_{player.UserId}`
+	local success, saved
+	for attempt = 1, 3 do
+		success, saved = pcall(function() return store:GetAsync(key) end)
+		if success then break end
+		task.wait(attempt)
+	end
+	if not success then success, saved = pcall(function() return backupStore:GetAsync(key) end) end
+	if success and type(saved) == "table" then
+		profile.cash = math.max(0, tonumber(saved.cash) or profile.cash)
+		profile.xp = math.max(0, tonumber(saved.xp) or profile.xp)
+		profile.level = math.max(1, tonumber(saved.level) or profile.level)
+		profile.completedOrders = math.max(0, tonumber(saved.completedOrders) or profile.completedOrders)
+		copyNumbers(profile.inventory, saved.inventory)
+		copyQuality(profile.ingredientQuality, saved.ingredientQuality)
+		copyNumbers(profile.equipment, saved.equipment)
+		copyNumbers(profile.playerUpgrades, saved.playerUpgrades)
+		for id, level in profile.equipment do profile.equipment[id] = math.clamp(level, 1, #Economy.Equipment[id].tiers) end
+		for id, level in profile.playerUpgrades do profile.playerUpgrades[id] = math.clamp(level, 0, Economy.PlayerUpgrades[id].maxLevel) end
+		if type(saved.staff) == "table" then
+			for id, value in saved.staff do
+				if Economy.Staff[id] and type(value) == "table" then profile.staff[id] = { training = math.clamp(math.floor(tonumber(value.training) or 0), 0, Economy.Training.maxLevel) } end
+			end
+		end
+		if type(saved.pendingDeliveries) == "table" then
+			for _, delivery in saved.pendingDeliveries do
+				local amount = type(delivery) == "table" and tonumber(delivery.amount) or nil
+				local quality = type(delivery) == "table" and tonumber(delivery.quality) or nil
+				local arrivesAt = type(delivery) == "table" and tonumber(delivery.arrivesAt) or nil
+				if type(delivery) == "table" and Economy.Ingredients[delivery.ingredientId] and amount and quality and arrivesAt then
+					table.insert(profile.pendingDeliveries, {
+						ingredientId = delivery.ingredientId, amount = math.max(1, math.floor(amount)),
+						quality = math.clamp(quality, 0, 1), arrivesAt = math.floor(arrivesAt),
+						supplier = tostring(delivery.supplier or "Supplier"),
+					})
+				end
+			end
+		end
+		profile.reputation = math.clamp(tonumber(saved.reputation) or profile.reputation, 1, 5)
+		profile.reputationSamples = math.max(0, math.floor(tonumber(saved.reputationSamples) or 0))
+		profile.lastServiceScore = math.clamp(tonumber(saved.lastServiceScore) or 0, 0, 1)
+		profile.expansion = math.clamp(math.floor(tonumber(saved.expansion) or 1), 1, #Meta.Expansions)
+		copyNumbers(profile.furnitureOwned, saved.furnitureOwned)
+		if type(saved.furnitureOwned) == "table" then
+			for id, count in saved.furnitureOwned do if Meta.Furniture[id] then profile.furnitureOwned[id] = math.max(0, math.floor(tonumber(count) or 0)) end end
+		end
+		if type(saved.furniturePlacements) == "table" then
+			for _, placement in saved.furniturePlacements do
+				if type(placement) == "table" and Meta.Furniture[placement.itemId] and type(placement.id) == "string" then
+					table.insert(profile.furniturePlacements, { id = placement.id, itemId = placement.itemId, x = math.round(tonumber(placement.x) or 0), z = math.round(tonumber(placement.z) or 0), rotation = math.round((tonumber(placement.rotation) or 0) / 90) * 90 % 360 })
+				end
+			end
+		end
+		profile.challengeDay = math.floor(tonumber(saved.challengeDay) or 0)
+		if type(saved.dailyChallenges) == "table" then
+			for _, progress in saved.dailyChallenges do
+				local valid
+				if type(progress) == "table" then for _, challenge in Meta.Challenges do if challenge.id == progress.id then valid = challenge break end end end
+				if valid then table.insert(profile.dailyChallenges, { id = valid.id, progress = math.clamp(math.floor(tonumber(progress.progress) or 0), 0, valid.target), target = valid.target, claimed = progress.claimed == true }) end
+			end
+		end
+		profile.lastLoginDay = math.floor(tonumber(saved.lastLoginDay) or 0)
+		profile.loginStreak = math.clamp(math.floor(tonumber(saved.loginStreak) or 0), 0, 7)
+		if type(saved.menu) == "table" then profile.menu = saved.menu end
+		if type(saved.settings) == "table" then for keyName in profile.settings do if type(saved.settings[keyName]) == "boolean" then profile.settings[keyName] = saved.settings[keyName] end end end
+		if type(saved.purchasedGamepasses) == "table" then for id, owned in saved.purchasedGamepasses do if Meta.Gamepasses[id] and type(owned) == "boolean" then profile.purchasedGamepasses[id] = owned end end end
+		profile.earningsBoostEndsAt = math.max(0, math.floor(tonumber(saved.earningsBoostEndsAt) or 0))
+	elseif not success then
+		warn(`Could not load profile for {player.Name}; using session defaults`)
+	end
+	profiles[player] = profile
+	return profile
+end
+
+function ProfileService.Save(player: Player): boolean
+	local profile = profiles[player]
+	if not profile then return true end
+	local key = `player_{player.UserId}`
+	local success, message
+	for attempt = 1, 3 do
+		success, message = pcall(function() store:UpdateAsync(key, function() return profile end) end)
+		if success then break end
+		task.wait(attempt)
+	end
+	if success then task.spawn(function() pcall(function() backupStore:SetAsync(key, profile) end) end) end
+	if not success then warn(`Could not save {player.Name}: {tostring(message)}`) end
+	return success
+end
+
+function ProfileService.Award(player: Player, cash: number, xp: number)
+	local profile = profiles[player]
+	if not profile then return end
+	profile.cash += math.max(0, math.floor(cash))
+	profile.xp += math.max(0, math.floor(xp))
+	profile.completedOrders += 1
+	profile.level = math.floor(profile.xp / 100) + 1
+end
+
+function ProfileService.Start()
+	task.spawn(function()
+		while task.wait(Config.AutoSaveSeconds) do
+			for player in profiles do ProfileService.Save(player) end
+		end
+	end)
+	game:BindToClose(function()
+		for player in profiles do ProfileService.Save(player) end
+	end)
+end
+
+function ProfileService.Release(player: Player)
+	profiles[player] = nil
+end
+
+return ProfileService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="17">
+        <Properties>
+          <string name="Name">ProgressionService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Meta = require(game.ReplicatedStorage.Affogato.Meta)
+
+local ProgressionService = {}
+ProgressionService.Changed = Instance.new("BindableEvent")
+local profiles
+
+local function utcDay(): number
+	return math.floor(os.time() / 86400)
+end
+
+local function newChallenges(day: number)
+	local first = day % #Meta.Challenges + 1
+	local second = first % #Meta.Challenges + 1
+	local result = {}
+	for _, index in { first, second } do
+		local challenge = Meta.Challenges[index]
+		table.insert(result, { id = challenge.id, progress = 0, target = challenge.target, claimed = false })
+	end
+	return result
+end
+
+function ProgressionService.OnLoad(player: Player): string?
+	local profile = profiles.Get(player)
+	if not profile then return nil end
+	local today = utcDay()
+	if profile.challengeDay ~= today then profile.challengeDay = today profile.dailyChallenges = newChallenges(today) end
+	if profile.lastLoginDay == today then return nil end
+	local gap = today - profile.lastLoginDay
+	profile.loginStreak = gap <= 2 and math.min(profile.loginStreak + 1, 7) or 1
+	profile.lastLoginDay = today
+	local cashReward = 50 + profile.loginStreak * 25
+	profile.cash += cashReward
+	ProgressionService.Changed:Fire(player)
+	return `Daily reward Day {profile.loginStreak}: +${cashReward}!`
+end
+
+function ProgressionService.Record(player: Player, kind: string, amount: number)
+	local profile = profiles.Get(player)
+	if not profile then return end
+	for _, progress in profile.dailyChallenges do
+		if not progress.claimed and progress.id == kind then progress.progress = math.min(progress.target, progress.progress + amount) end
+	end
+	ProgressionService.Changed:Fire(player)
+end
+
+function ProgressionService.Claim(player: Player, challengeId: string): (boolean, string)
+	local profile = profiles.Get(player)
+	if not profile then return false, "Profile unavailable." end
+	for _, progress in profile.dailyChallenges do
+		if progress.id == challengeId then
+			if progress.claimed then return false, "Already claimed." end
+			if progress.progress < progress.target then return false, "Challenge is not complete." end
+			for _, challenge in Meta.Challenges do
+				if challenge.id == challengeId then
+					progress.claimed = true
+					profile.cash += challenge.rewardCash
+					profile.xp += challenge.rewardXP
+					profile.level = math.floor(profile.xp / 100) + 1
+					ProgressionService.Changed:Fire(player)
+					return true, `Challenge claimed: +${challenge.rewardCash}, +{challenge.rewardXP} XP!`
+				end
+			end
+		end
+	end
+	return false, "Challenge not found."
+end
+
+function ProgressionService.Start(profileService)
+	profiles = profileService
+end
+
+return ProgressionService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="18">
+        <Properties>
+          <string name="Name">ReputationService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Meta = require(game.ReplicatedStorage.Affogato.Meta)
+
+local ReputationService = {}
+local profiles
+local buildService
+
+function ReputationService.RecordOrder(player: Player, metrics)
+	local profile = profiles.Get(player)
+	if not profile then return end
+	local ambience = math.clamp(buildService.GetAmbience(player) / 100, 0, 1)
+	local score = math.clamp(metrics.accuracy * 0.35 + metrics.speed * 0.25 + metrics.quality * 0.3 + ambience * 0.1, 0, 1)
+	profile.reputationSamples += 1
+	local alpha = 1 / math.min(profile.reputationSamples, 25)
+	profile.reputation = math.clamp(profile.reputation * (1 - alpha) + (1 + score * 4) * alpha, 1, 5)
+	if metrics.customerType == "Food Critic" and score >= 0.9 then profile.reputation = math.min(5, profile.reputation + 0.2) end
+	profile.lastServiceScore = score
+	return score
+end
+
+function ReputationService.GetFame(rating: number): string
+	local title = Meta.FameTitles[1].name
+	for _, entry in Meta.FameTitles do if rating >= entry.rating then title = entry.name end end
+	return title
+end
+
+function ReputationService.Start(profileService, builds)
+	profiles, buildService = profileService, builds
+end
+
+return ReputationService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="19">
+        <Properties>
+          <string name="Name">SignatureService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local HttpService = game:GetService("HttpService")
+local TextService = game:GetService("TextService")
+local Recipes = require(game.ReplicatedStorage.Affogato.Recipes)
+
+local SignatureService = {}
+SignatureService.Changed = Instance.new("BindableEvent")
+local profiles
+local orderService
+
+local BASES = { Latte = true, IcedLatte = true, ClassicAffogato = true }
+local FLAVORS = { None = true, Caramel = true, Chocolate = true, Pistachio = true, Matcha = true }
+local TOPPINGS = { None = true, WhippedCream = true, CookieCrumb = true, ChocolateDrizzle = true }
+
+local function cleanName(value: any): string
+	local name = tostring(value or "My Signature Drink"):gsub("[%c<>]", ""):sub(1, 28)
+	return #name >= 3 and name or "My Signature Drink"
+end
+
+local function filterName(player: Player, value: any): string?
+	local cleaned = cleanName(value)
+	local success, filtered = pcall(function()
+		return TextService:FilterStringAsync(cleaned, player.UserId):GetNonChatStringForBroadcastAsync()
+	end)
+	return success and cleanName(filtered) or nil
+end
+
+function SignatureService.Create(player: Player, payload): (boolean, string)
+	local profile = profiles.Get(player)
+	if not profile or type(payload) ~= "table" then return false, "Invalid signature recipe." end
+	if #profile.signatureDrinks >= 3 then return false, "You can save up to three signature drinks." end
+	local baseId, flavor, topping = tostring(payload.baseId), tostring(payload.flavor), tostring(payload.topping)
+	if not BASES[baseId] or not FLAVORS[flavor] or not TOPPINGS[topping] then return false, "Choose valid signature ingredients." end
+	local prepId = baseId
+	if flavor == "Caramel" and baseId ~= "ClassicAffogato" then prepId = "CaramelLatte"
+	elseif flavor == "Matcha" then prepId = baseId == "ClassicAffogato" and "MatchaAffogato" or "MatchaLatte"
+	elseif flavor == "Pistachio" and baseId == "ClassicAffogato" then prepId = "PistachioAffogato"
+	elseif flavor == "Chocolate" and baseId == "ClassicAffogato" then prepId = "ChocolateAffogato" end
+	local prepRecipe = Recipes.ById[prepId]
+	if profile.level < (prepRecipe.unlockLevel or 1) then return false, `Reach level {prepRecipe.unlockLevel} to use that component.` end
+	local name = filterName(player, payload.name)
+	if not name then return false, "Roblox could not filter that name. Please try another." end
+	local id = "Signature_" .. HttpService:GenerateGUID(false)
+	local recipe = { id = id, name = name, baseId = baseId, prepId = prepId, flavor = flavor, topping = topping, price = math.clamp(math.floor((tonumber(payload.price) or 10) * 2 + 0.5) / 2, 5, 18), sold = 0 }
+	table.insert(profile.signatureDrinks, recipe)
+	table.insert(profile.menu, id)
+	SignatureService.Changed:Fire(player)
+	return true, `{recipe.name} is now on your menu!`
+end
+
+function SignatureService.Delete(player: Player, signatureId: string): (boolean, string)
+	local profile = profiles.Get(player)
+	if not profile then return false, "Profile unavailable." end
+	if orderService then for _, order in orderService.GetQueue() do for _, itemId in order.items do if itemId == signatureId then return false, "Finish the active order for this drink before deleting it." end end end end
+	for index, recipe in profile.signatureDrinks do
+		if recipe.id == signatureId then
+			table.remove(profile.signatureDrinks, index)
+			for menuIndex = #profile.menu, 1, -1 do if profile.menu[menuIndex] == signatureId then table.remove(profile.menu, menuIndex) end end
+			SignatureService.Changed:Fire(player)
+			return true, `{recipe.name} removed.`
+		end
+	end
+	return false, "Signature drink not found."
+end
+
+function SignatureService.Start(profileService, orders)
+	profiles = profileService
+	orderService = orders
+end
+
+return SignatureService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="20">
+        <Properties>
+          <string name="Name">StaffService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Players = game:GetService("Players")
+
+local Economy = require(game.ReplicatedStorage.Affogato.Economy)
+local Recipes = require(game.ReplicatedStorage.Affogato.Recipes)
+
+local StaffService = {}
+StaffService.CompletedOrder = Instance.new("BindableEvent")
+
+local profiles
+local economy
+local preparation
+local orders
+local lastWork: { [Player]: { [string]: number } } = {}
+
+local function neededRecipe(player: Player, role: string): string?
+	local order = orders.GetQueue()[1]
+	if not order then return nil end
+	local heldCounts = {}
+	for _, item in preparation.GetPrepared(player) do heldCounts[item.recipeId] = (heldCounts[item.recipeId] or 0) + 1 end
+	for _, id in order.items do
+		if (heldCounts[id] or 0) > 0 then
+			heldCounts[id] -= 1
+		else
+			local category = Recipes.ById[id].category
+			if (role == "Barista" and category == "Drink") or (role == "Baker" and category == "Bakery") then return id end
+		end
+	end
+	return nil
+end
+
+local function work(player: Player, staffId: string, employee, candidate)
+	lastWork[player] = lastWork[player] or {}
+	local now = os.clock()
+	local interval = math.max(4, 16 - candidate.speed * 1.5 - employee.training)
+	if now - (lastWork[player][staffId] or 0) < interval then return end
+	lastWork[player][staffId] = now
+	if candidate.role == "Server" then
+		local profile = profiles.Get(player)
+		local registerSpeed = Economy.Equipment.Register.tiers[profile.equipment.Register].speed
+		local success, message, cash, xp, metrics = orders.TryComplete(preparation.GetPrepared(player), registerSpeed)
+		if success then StaffService.CompletedOrder:Fire(player, message, cash, xp, metrics) end
+		return
+	end
+	local recipeId = neededRecipe(player, candidate.role)
+	if not recipeId then return end
+	local success, _, ingredientQuality = economy.ConsumeRecipe(player, recipeId)
+	if not success then return end
+	local accuracy = math.clamp(0.72 + candidate.accuracy * 0.04 + employee.training * 0.035, 0, 0.98)
+	if math.random() > accuracy then economy.RefundRecipe(player, recipeId) return end
+	local quality = math.clamp(ingredientQuality * 0.65 + accuracy * 0.35, 0, 1)
+	if not preparation.AddPrepared(player, recipeId, quality) then economy.RefundRecipe(player, recipeId) end
+end
+
+function StaffService.Start(profileService, economyService, preparationService, orderService)
+	profiles, economy, preparation, orders = profileService, economyService, preparationService, orderService
+	Players.PlayerRemoving:Connect(function(player) lastWork[player] = nil end)
+	task.spawn(function()
+		while task.wait(1) do
+			for _, player in Players:GetPlayers() do
+				local profile = profiles.Get(player)
+				if profile then
+					for staffId, employee in profile.staff do work(player, staffId, employee, Economy.Staff[staffId]) end
+				end
+			end
+		end
+	end)
+end
+
+return StaffService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="21">
+        <Properties>
+          <string name="Name">WorldService</string>
+          <string name="Source"><![CDATA[--!strict
+
+local WorldService = {}
+local Meta = require(game.ReplicatedStorage.Affogato.Meta)
+
+local function part(parent: Instance, name: string, position: Vector3, size: Vector3, color: Color3): Part
+	local value = Instance.new("Part")
+	value.Name = name
+	value.Anchored = true
+	value.Position = position
+	value.Size = size
+	value.Color = color
+	value.Material = Enum.Material.SmoothPlastic
+	value.Parent = parent
+	return value
+end
+
+function WorldService.Build()
+	if workspace:FindFirstChild("AffogatoCafe") then return end
+	local cafe = Instance.new("Folder")
+	cafe.Name = "AffogatoCafe"
+	cafe.Parent = workspace
+	part(cafe, "Floor", Vector3.new(0, -0.5, 0), Vector3.new(70, 1, 55), Color3.fromRGB(224, 204, 174))
+	part(cafe, "BackWall", Vector3.new(0, 7, -27), Vector3.new(70, 15, 1), Color3.fromRGB(247, 236, 218))
+	part(cafe, "Counter", Vector3.new(0, 2, -5), Vector3.new(30, 4, 4), Color3.fromRGB(106, 68, 46))
+
+	local stations = {
+		{ "Coffee", Vector3.new(-10, 5, -5), Color3.fromRGB(95, 70, 60) },
+		{ "Affogato", Vector3.new(0, 5, -5), Color3.fromRGB(235, 188, 198) },
+		{ "Bakery", Vector3.new(10, 5, -5), Color3.fromRGB(208, 126, 73) },
+		{ "Serve", Vector3.new(0, 3, 0), Color3.fromRGB(105, 167, 116) },
+		{ "Management", Vector3.new(14, 3, 0), Color3.fromRGB(91, 139, 157) },
+	}
+	for _, info in stations do
+		local station = part(cafe, info[1] .. "Station", info[2], Vector3.new(6, 2, 3), info[3])
+		station:SetAttribute("Station", info[1])
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = info[1] == "Serve" and "Serve next order" or "Prepare item"
+		if info[1] == "Management" then prompt.ActionText = "Manage café" end
+		prompt.ObjectText = info[1] .. " Station"
+		prompt.MaxActivationDistance = 10
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = station
+	end
+
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "CafeSpawn"
+	spawn.Anchored = true
+	spawn.Position = Vector3.new(0, 0.5, 17)
+	spawn.Size = Vector3.new(6, 1, 6)
+	spawn.Neutral = true
+	spawn.Parent = cafe
+
+	local queue = Instance.new("Folder")
+	queue.Name = "Customers"
+	queue.Parent = cafe
+	return cafe
+end
+
+function WorldService.ShowDelivery(player: Player, ingredientName: string)
+	local cafe = workspace:FindFirstChild("AffogatoCafe")
+	if not cafe then return end
+	local box = part(cafe, `Delivery_{player.UserId}`, Vector3.new(-24, 1.5, 15), Vector3.new(4, 3, 4), Color3.fromRGB(177, 126, 76))
+	box:SetAttribute("OwnerUserId", player.UserId)
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(220, 55)
+	gui.StudsOffset = Vector3.new(0, 2.5, 0)
+	gui.AlwaysOnTop = true
+	gui.Parent = box
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundColor3 = Color3.fromRGB(255, 248, 235)
+	text.TextColor3 = Color3.fromRGB(82, 52, 42)
+	text.TextScaled = true
+	text.Text = `{player.DisplayName}: {ingredientName}`
+	text.Parent = gui
+	task.delay(8, function() if box.Parent then box:Destroy() end end)
+end
+
+local function ownerFolder(player: Player): Folder
+	local cafe = workspace:WaitForChild("AffogatoCafe")
+	local builds = cafe:FindFirstChild("PlayerBuilds") or Instance.new("Folder")
+	builds.Name = "PlayerBuilds"
+	builds.Parent = cafe
+	local folder = builds:FindFirstChild(tostring(player.UserId)) or Instance.new("Folder")
+	folder.Name = tostring(player.UserId)
+	folder.Parent = builds
+	return folder :: Folder
+end
+
+function WorldService.RenderFurniture(player: Player, placements: { any })
+	local folder = ownerFolder(player)
+	local old = folder:FindFirstChild("Furniture")
+	if old then old:Destroy() end
+	local furniture = Instance.new("Folder")
+	furniture.Name = "Furniture"
+	furniture.Parent = folder
+	for _, placement in placements do
+		local item = Meta.Furniture[placement.itemId]
+		if item then
+			local model = Instance.new("Model")
+			model.Name = placement.id
+			model:SetAttribute("PlacementId", placement.id)
+			model:SetAttribute("OwnerUserId", player.UserId)
+			local base = part(model, "Base", Vector3.new(placement.x, 1.5, placement.z + 9), Vector3.new(item.size[1] * 1.8, 3, item.size[2] * 1.8), Color3.fromRGB(item.color[1], item.color[2], item.color[3]))
+			base.CFrame = CFrame.new(base.Position) * CFrame.Angles(0, math.rad(placement.rotation), 0)
+			model.PrimaryPart = base
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.ActionText = "Rotate"
+			prompt.ObjectText = item.name
+			prompt.MaxActivationDistance = 8
+			prompt:SetAttribute("BuildPlacementId", placement.id)
+			prompt:SetAttribute("OwnerUserId", player.UserId)
+			prompt.Parent = base
+			model.Parent = furniture
+		end
+	end
+end
+
+function WorldService.RenderExpansion(player: Player, expansionLevel: number)
+	local folder = ownerFolder(player)
+	local old = folder:FindFirstChild("ExpansionBoundary")
+	if old then old:Destroy() end
+	local expansion = Meta.Expansions[expansionLevel]
+	local boundary = part(folder, "ExpansionBoundary", Vector3.new(0, 0.03, 9), Vector3.new(expansion.halfWidth * 2, 0.06, expansion.halfDepth * 2), Color3.fromRGB(236, 215, 183))
+	boundary.Transparency = 0.65
+	boundary.CanCollide = false
+	boundary:SetAttribute("OwnerUserId", player.UserId)
+end
+
+function WorldService.CreateCustomer(id: number, queuePosition: number): Model
+	local cafe = workspace:WaitForChild("AffogatoCafe")
+	local model = Instance.new("Model")
+	model.Name = `Customer_{id}`
+	local body = part(model, "Body", Vector3.new(0, 3, 8 + queuePosition * 4), Vector3.new(2.5, 5, 2), Color3.fromHSV((id * 0.17) % 1, 0.45, 0.9))
+	model.PrimaryPart = body
+	local face = Instance.new("BillboardGui")
+	face.Size = UDim2.fromOffset(150, 42)
+	face.StudsOffset = Vector3.new(0, 3.5, 0)
+	face.AlwaysOnTop = true
+	face.Parent = body
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 0.2
+	label.BackgroundColor3 = Color3.fromRGB(255, 250, 242)
+	label.TextColor3 = Color3.fromRGB(75, 49, 40)
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamMedium
+	label.Text = `Order #{id}`
+	label.Parent = face
+	model.Parent = cafe:WaitForChild("Customers")
+	return model
+end
+
+return WorldService
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="22">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="23">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="LocalScript" referent="24">
+        <Properties>
+          <string name="Name">AffogatoClient</string>
+          <string name="Source"><![CDATA[--!strict
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local shared = ReplicatedStorage:WaitForChild("Affogato")
+local Recipes = require(shared.Recipes)
+local Economy = require(shared.Economy)
+local RemoteNames = require(shared.Remotes)
+local remotes = ReplicatedStorage:WaitForChild(RemoteNames.Folder)
+local stateRemote = remotes:WaitForChild(RemoteNames.State) :: RemoteEvent
+local actionRemote = remotes:WaitForChild(RemoteNames.Action) :: RemoteFunction
+local prepRemote = remotes:WaitForChild(RemoteNames.Preparation) :: RemoteFunction
+local notifyRemote = remotes:WaitForChild(RemoteNames.Notify) :: RemoteEvent
+
+local cream = Color3.fromRGB(255, 248, 235)
+local brown = Color3.fromRGB(82, 52, 42)
+local rose = Color3.fromRGB(205, 121, 132)
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AffogatoHUD"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local function label(parent: Instance, name: string, size: UDim2, position: UDim2, text: string, textSize: number): TextLabel
+	local value = Instance.new("TextLabel")
+	value.Name = name
+	value.Size = size
+	value.Position = position
+	value.BackgroundColor3 = cream
+	value.BackgroundTransparency = 0.08
+	value.TextColor3 = brown
+	value.Font = Enum.Font.GothamMedium
+	value.TextSize = textSize
+	value.TextWrapped = true
+	value.Text = text
+	value.Parent = parent
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = value
+	return value
+end
+
+local top = label(gui, "Status", UDim2.fromOffset(650, 70), UDim2.new(0.5, -325, 0, 18), "Loading café…", 17)
+local ticket = label(gui, "Ticket", UDim2.fromOffset(290, 250), UDim2.new(1, -310, 0, 88), "Waiting for customers…", 17)
+ticket.TextYAlignment = Enum.TextYAlignment.Top
+ticket.TextXAlignment = Enum.TextXAlignment.Left
+ticket.RichText = true
+local inventory = label(gui, "Tray", UDim2.fromOffset(290, 130), UDim2.new(1, -310, 0, 350), "<b>Your tray</b>\nEmpty", 16)
+inventory.TextYAlignment = Enum.TextYAlignment.Top
+inventory.TextXAlignment = Enum.TextXAlignment.Left
+inventory.RichText = true
+
+local toast = label(gui, "Toast", UDim2.fromOffset(440, 54), UDim2.new(0.5, -220, 1, -80), "", 18)
+toast.Visible = false
+
+local modal = Instance.new("Frame")
+modal.Name = "Preparation"
+modal.Size = UDim2.fromOffset(520, 390)
+modal.Position = UDim2.new(0.5, -260, 0.5, -195)
+modal.BackgroundColor3 = cream
+modal.Visible = false
+modal.Parent = gui
+Instance.new("UICorner", modal).CornerRadius = UDim.new(0, 16)
+
+local title = label(modal, "Title", UDim2.new(1, -40, 0, 55), UDim2.fromOffset(20, 15), "Choose a recipe", 24)
+title.BackgroundTransparency = 1
+local content = Instance.new("Frame")
+content.Name = "Content"
+content.Size = UDim2.new(1, -40, 1, -100)
+content.Position = UDim2.fromOffset(20, 75)
+content.BackgroundTransparency = 1
+content.Parent = modal
+
+local close = Instance.new("TextButton")
+close.Size = UDim2.fromOffset(34, 34)
+close.Position = UDim2.new(1, -46, 0, 12)
+close.Text = "×"
+close.TextSize = 26
+close.BackgroundColor3 = rose
+close.TextColor3 = Color3.new(1, 1, 1)
+close.Parent = modal
+Instance.new("UICorner", close).CornerRadius = UDim.new(1, 0)
+
+local connections: { RBXScriptConnection } = {}
+local renderStep: (any) -> ()
+local latestState: any = nil
+local interactionLevel = 0
+local placementItem: string? = nil
+local movingPlacement: string? = nil
+local function clearContent()
+	for _, connection in connections do connection:Disconnect() end
+	table.clear(connections)
+	for _, child in content:GetChildren() do child:Destroy() end
+end
+
+local function showToast(message: string, positive: boolean)
+	toast.Text = message
+	toast.BackgroundColor3 = positive and Color3.fromRGB(203, 232, 196) or Color3.fromRGB(246, 194, 184)
+	toast.Visible = true
+	task.delay(3, function() toast.Visible = false end)
+end
+
+local function finishStep(quality: number)
+	local success, result = prepRemote:InvokeServer("Step", quality)
+	if not success then showToast(tostring(result), false) return end
+	if result.completed then modal.Visible = false return end
+	-- Continue directly into the next simple interaction.
+	task.defer(function() renderStep(result) end)
+end
+
+local rapidSteps = { ScoopGelato = true, PortionDough = true, PortionBatter = true, ShapeDough = true }
+local timingSteps = { PullEspresso = true, Bake = true }
+local holdSteps = { AddMilk = true, PourEspresso = true }
+
+renderStep = function(stepData)
+	clearContent()
+	title.Text = `{stepData.displayName}  •  {stepData.stepNumber}/{stepData.totalSteps}`
+	local instruction = label(content, "Instruction", UDim2.new(1, 0, 0, 70), UDim2.fromOffset(0, 0), stepData.step, 21)
+	instruction.BackgroundTransparency = 1
+
+	if rapidSteps[stepData.step] then
+		local clicks = 0
+		local needed = math.max(4, 8 - interactionLevel)
+		local button = Instance.new("TextButton")
+		button.Size = UDim2.fromOffset(220, 100)
+		button.Position = UDim2.new(0.5, -110, 0.5, -30)
+		button.BackgroundColor3 = rose
+		button.TextColor3 = Color3.new(1, 1, 1)
+		button.Font = Enum.Font.GothamBold
+		button.TextSize = 22
+		button.Text = `Rapid click! 0/{needed}`
+		button.Parent = content
+		Instance.new("UICorner", button).CornerRadius = UDim.new(0, 14)
+		table.insert(connections, button.Activated:Connect(function()
+			clicks += 1
+			button.Text = `Rapid click! {clicks}/{needed}`
+			if clicks >= needed then finishStep(math.clamp(0.7 + clicks / 40, 0, 1)) end
+		end))
+	elseif timingSteps[stepData.step] then
+		local track = Instance.new("Frame")
+		track.Size = UDim2.new(0.85, 0, 0, 46)
+		track.Position = UDim2.new(0.075, 0, 0.42, 0)
+		track.BackgroundColor3 = Color3.fromRGB(220, 203, 181)
+		track.Parent = content
+		local target = Instance.new("Frame")
+		local targetWidth = math.min(0.42, 0.22 + interactionLevel * 0.035)
+		target.Size = UDim2.new(targetWidth, 0, 1, 0)
+		target.Position = UDim2.new(0.5 - targetWidth / 2, 0, 0, 0)
+		target.BackgroundColor3 = Color3.fromRGB(135, 190, 131)
+		target.Parent = track
+		local marker = Instance.new("Frame")
+		marker.Size = UDim2.fromOffset(8, 62)
+		marker.AnchorPoint = Vector2.new(0.5, 0.5)
+		marker.BackgroundColor3 = brown
+		marker.Parent = track
+		local started = os.clock()
+		local meterSpeed = latestState and latestState.event and latestState.event.name == "Espresso Machine Problem" and 2.1 or 3
+		table.insert(connections, RunService.RenderStepped:Connect(function()
+			local alpha = (math.sin((os.clock() - started) * meterSpeed) + 1) / 2
+			marker.Position = UDim2.new(alpha, 0, 0.5, 0)
+		end))
+		local stop = Instance.new("TextButton")
+		stop.Size = UDim2.fromOffset(180, 55)
+		stop.Position = UDim2.new(0.5, -90, 0.68, 0)
+		stop.Text = stepData.step == "Bake" and "Remove from oven" or "Stop meter"
+		stop.BackgroundColor3 = rose
+		stop.TextColor3 = Color3.new(1, 1, 1)
+		stop.TextSize = 18
+		stop.Parent = content
+		table.insert(connections, stop.Activated:Connect(function()
+			local alpha = marker.Position.X.Scale
+			finishStep(1 - math.min(math.abs(alpha - 0.5) / 0.5, 1))
+		end))
+	elseif holdSteps[stepData.step] then
+		local button = Instance.new("TextButton")
+		button.Size = UDim2.fromOffset(250, 100)
+		button.Position = UDim2.new(0.5, -125, 0.5, -30)
+		button.Text = "Hold, then release"
+		button.TextSize = 21
+		button.BackgroundColor3 = rose
+		button.TextColor3 = Color3.new(1, 1, 1)
+		button.Parent = content
+		local heldAt = 0
+		table.insert(connections, button.MouseButton1Down:Connect(function() heldAt = os.clock() button.Text = "Keep holding…" end))
+		table.insert(connections, button.MouseButton1Up:Connect(function()
+			local duration = os.clock() - heldAt
+			finishStep(1 - math.min(math.abs(duration - 1.4) / 1.4, 1))
+		end))
+	else
+		local button = Instance.new("TextButton")
+		button.Size = UDim2.fromOffset(250, 80)
+		button.Position = UDim2.new(0.5, -125, 0.5, -20)
+		button.Text = "Click to add"
+		button.TextSize = 21
+		button.BackgroundColor3 = rose
+		button.TextColor3 = Color3.new(1, 1, 1)
+		button.Parent = content
+		table.insert(connections, button.Activated:Connect(function() finishStep(1) end))
+	end
+end
+
+local function managementList(heading: string, rows: { any }, render: (any) -> (string, string?, any?))
+	clearContent()
+	title.Text = heading
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Size = UDim2.fromScale(1, 1)
+	scroll.BackgroundTransparency = 1
+	scroll.BorderSizePixel = 0
+	scroll.ScrollBarThickness = 7
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.CanvasSize = UDim2.new()
+	scroll.Parent = content
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 7)
+	layout.Parent = scroll
+	for _, row in rows do
+		local text, action, payload = render(row)
+		local button = Instance.new("TextButton")
+		button.Size = UDim2.new(1, -10, 0, 52)
+		button.BackgroundColor3 = action and Color3.fromRGB(239, 216, 190) or Color3.fromRGB(235, 229, 216)
+		button.TextColor3 = brown
+		button.Font = Enum.Font.GothamMedium
+		button.TextSize = 15
+		button.TextWrapped = true
+		button.Text = text
+		button.AutoButtonColor = action ~= nil
+		button.Parent = scroll
+		Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
+		if action then
+			table.insert(connections, button.Activated:Connect(function()
+				if action == "LocalPlace" then
+					placementItem = tostring(payload)
+					movingPlacement = nil
+					modal.Visible = false
+					showToast("Build Mode: click a floor grid cell to place. Press Esc to cancel.", true)
+				elseif action == "LocalMove" then
+					movingPlacement = tostring(payload)
+					placementItem = nil
+					modal.Visible = false
+					showToast("Build Mode: click a new floor grid cell.", true)
+				else actionRemote:InvokeServer(action, payload) end
+			end))
+		end
+	end
+end
+
+local function openManagement()
+	clearContent()
+	modal.Visible = true
+	title.Text = "Café Management"
+	local categoryScroll = Instance.new("ScrollingFrame")
+	categoryScroll.Size = UDim2.fromScale(1, 1)
+	categoryScroll.BackgroundTransparency = 1
+	categoryScroll.BorderSizePixel = 0
+	categoryScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	categoryScroll.CanvasSize = UDim2.new()
+	categoryScroll.Parent = content
+	local layout = Instance.new("UIGridLayout")
+	layout.CellSize = UDim2.fromOffset(225, 75)
+	layout.CellPadding = UDim2.fromOffset(10, 10)
+	layout.Parent = categoryScroll
+	local function category(name: string, callback: () -> ())
+		local button = Instance.new("TextButton")
+		button.BackgroundColor3 = Color3.fromRGB(239, 216, 190)
+		button.TextColor3 = brown
+		button.TextSize = 19
+		button.Font = Enum.Font.GothamBold
+		button.Text = name
+		button.Parent = categoryScroll
+		Instance.new("UICorner", button).CornerRadius = UDim.new(0, 10)
+		table.insert(connections, button.Activated:Connect(callback))
+	end
+	category("📦 Inventory", function()
+		local rows = table.clone(latestState.inventory)
+		for _, delivery in latestState.deliveries do table.insert(rows, { delivery = true, name = delivery.name, arrivesIn = delivery.arrivesIn }) end
+		managementList("Inventory & Deliveries", rows, function(row)
+			if row.delivery then return `🚚 {row.name} arrives in {row.arrivesIn}s`, nil, nil end
+			return `{row.name}: {row.amount}  •  {math.floor(row.quality * 100)}% quality`, nil, nil
+		end)
+	end)
+	category("🚚 Suppliers", function()
+		local rows = {}
+		for supplierId, supplier in Economy.Suppliers do
+			for ingredientId, product in supplier.products do
+				table.insert(rows, { supplierId = supplierId, ingredientId = ingredientId, supplier = supplier, product = product })
+			end
+		end
+		managementList("Supplier Store", rows, function(row)
+			return `{row.supplier.name} · {Economy.Ingredients[row.ingredientId].name} +{row.product.amount}  •  ${row.product.cost}  •  Lv.{row.supplier.unlockLevel}`, "OrderSupply", { supplierId = row.supplierId, ingredientId = row.ingredientId }
+		end)
+	end)
+	category("⚙ Equipment", function()
+		managementList("Equipment Upgrades", latestState.equipment, function(row)
+			if not row.cost then return `{row.name}: {row.tier} (MAX)`, nil, nil end
+			return `{row.name}: {row.tier} → {row.nextName}  •  ${row.cost}`, "UpgradeEquipment", row.id
+		end)
+	end)
+	category("🏃 Player Skills", function()
+		managementList("Player Upgrades", latestState.upgrades, function(row)
+			if not row.cost then return `{row.name}: Lv.{row.level} (MAX)`, nil, nil end
+			return `{row.name}: Lv.{row.level} → {row.level + 1}  •  ${row.cost}`, "UpgradePlayer", row.id
+		end)
+	end)
+	category("👥 Staff", function()
+		managementList("Hire & Train Staff", latestState.staff, function(row)
+			if not row.hired then return `{row.name} · {row.role}  •  Hire ${row.hireCost} · Wage ${row.wage}/day`, "HireStaff", row.id end
+			if not row.trainingCost then return `{row.name} · {row.role} · Training Lv.{row.training} (MAX) · ${row.wage}/day`, nil, nil end
+			return `{row.name} · {row.role} · Training Lv.{row.training}  •  Train ${row.trainingCost}`, "TrainStaff", row.id
+		end)
+	end)
+	category("🪑 Furniture", function()
+		local rows = {}
+		for _, row in latestState.furniture do
+			table.insert(rows, { text = `BUY · {row.name} [{row.theme}] +{row.ambience} ambience · ${row.cost}`, action = "BuyFurniture", payload = row.id })
+			if row.owned > 0 then table.insert(rows, { text = `PLACE · {row.name} · {row.owned} stored`, action = "LocalPlace", payload = row.id }) end
+		end
+		for _, placed in latestState.placements do
+			table.insert(rows, { text = `MOVE · {placed.name} ({placed.x}, {placed.z})`, action = "LocalMove", payload = placed.id })
+			table.insert(rows, { text = `ROTATE · {placed.name} ({placed.rotation}°)`, action = "EditFurniture", payload = { edit = "Rotate", placementId = placed.id } })
+			table.insert(rows, { text = `STORE · {placed.name}`, action = "EditFurniture", payload = { edit = "Store", placementId = placed.id } })
+			table.insert(rows, { text = `SELL · {placed.name} (50% refund)`, action = "EditFurniture", payload = { edit = "Sell", placementId = placed.id } })
+		end
+		managementList(`Build Mode · Ambience {latestState.ambience}`, rows, function(row) return row.text, row.action, row.payload end)
+	end)
+	category("🏠 Expansion", function()
+		local rows = { { current = true } }
+		managementList("Café Expansion", rows, function()
+			if latestState.nextExpansion then return `{latestState.expansion} → {latestState.nextExpansion.name} · ${latestState.nextExpansion.cost}`, "ExpandCafe", true end
+			return `{latestState.expansion} · Fully expanded`, nil, nil
+		end)
+	end)
+	category("⭐ Challenges", function()
+		local unlockText = latestState.nextUnlock and ` · Next: Lv.{latestState.nextUnlock.level} {latestState.nextUnlock.name}` or " · All level rewards unlocked"
+		managementList(`Daily Challenges · Login Day {latestState.loginStreak}{unlockText}`, latestState.challenges, function(row)
+			local text = `{row.description} · {row.progress}/{row.target} · ${row.rewardCash} + {row.rewardXP} XP`
+			if row.claimed then return text .. " · CLAIMED", nil, nil end
+			return text, row.progress >= row.target and "ClaimChallenge" or nil, row.id
+		end)
+	end)
+	category("📋 Menu", function()
+		local active = {} for _, id in latestState.menu do active[id] = true end
+		managementList("Café Menu", Recipes.List, function(row)
+			return `{active[row.id] and "✓" or "○"} {row.displayName} · ${row.price}`, "ToggleMenuItem", row.id
+		end)
+	end)
+	category("⚙ Settings", function()
+		local rows = {}
+		for key, value in latestState.settings do table.insert(rows, { key = key, value = value }) end
+		managementList("Settings", rows, function(row)
+			return `{row.key}: {row.value and "ON" or "OFF"}`, "UpdateSetting", { key = row.key, value = not row.value }
+		end)
+	end)
+end
+
+local function openStation(station: string)
+	clearContent()
+	modal.Visible = true
+	title.Text = station .. " Station"
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 8)
+	layout.Parent = content
+	for _, recipe in Recipes.List do
+		if recipe.station == station then
+			local button = Instance.new("TextButton")
+			button.Size = UDim2.new(1, 0, 0, 52)
+			button.BackgroundColor3 = Color3.fromRGB(239, 216, 190)
+			button.TextColor3 = brown
+			button.Font = Enum.Font.GothamMedium
+			button.TextSize = 18
+			local locked = latestState and latestState.level < (recipe.unlockLevel or 1)
+			button.Text = locked and `🔒 Lv.{recipe.unlockLevel} · {recipe.displayName}` or `{recipe.displayName}  •  ${recipe.price}`
+			button.BackgroundColor3 = locked and Color3.fromRGB(210, 205, 198) or button.BackgroundColor3
+			button.Parent = content
+			Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
+			table.insert(connections, button.Activated:Connect(function()
+				local success, result = prepRemote:InvokeServer("Start", { recipeId = recipe.id, station = station })
+				if success then renderStep(result) else showToast(tostring(result), false) end
+			end))
+		end
+	end
+end
+
+close.Activated:Connect(function()
+	prepRemote:InvokeServer("Cancel")
+	modal.Visible = false
+	clearContent()
+end)
+
+local function connectPrompt(prompt: ProximityPrompt)
+	if prompt:GetAttribute("AffogatoConnected") then return end
+	prompt:SetAttribute("AffogatoConnected", true)
+	prompt.Triggered:Connect(function()
+		local placementId = prompt:GetAttribute("BuildPlacementId")
+		if placementId and prompt:GetAttribute("OwnerUserId") == player.UserId then actionRemote:InvokeServer("EditFurniture", { edit = "Rotate", placementId = placementId }) return end
+		local stationPart = prompt.Parent
+		local station = stationPart and stationPart:GetAttribute("Station")
+		if station == "Serve" then actionRemote:InvokeServer("Serve") elseif station == "Management" then openManagement() elseif station then openStation(station) end
+	end)
+end
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if input.KeyCode == Enum.KeyCode.Escape then placementItem = nil movingPlacement = nil return end
+	if processed or (not placementItem and not movingPlacement) then return end
+	if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+	local camera = workspace.CurrentCamera
+	if not camera then return end
+	local position = UserInputService:GetMouseLocation()
+	local ray = camera:ViewportPointToRay(position.X, position.Y)
+	local result = workspace:Raycast(ray.Origin, ray.Direction * 500)
+	if not result then return end
+	local payload = { x = result.Position.X, z = result.Position.Z }
+	if placementItem then
+		payload.itemId = placementItem
+		actionRemote:InvokeServer("PlaceFurniture", payload)
+		placementItem = nil
+	else
+		payload.edit = "Move"
+		payload.placementId = movingPlacement
+		actionRemote:InvokeServer("EditFurniture", payload)
+		movingPlacement = nil
+	end
+end)
+
+for _, descendant in workspace:GetDescendants() do if descendant:IsA("ProximityPrompt") then connectPrompt(descendant) end end
+workspace.DescendantAdded:Connect(function(descendant) if descendant:IsA("ProximityPrompt") then connectPrompt(descendant) end end)
+
+local function renderState(state)
+	latestState = state
+	interactionLevel = state.interactionLevel or 0
+	local eventText = state.event and ` · ⚡ {state.event.name} {state.event.endsIn}s` or ""
+	top.Text = `☕ Day {state.day} · {state.period} · ⭐ {string.format("%.2f", state.reputation)} {state.fame} · ✿ {state.ambience}{eventText}\n${state.cash} · Level {state.level} ({state.xp} XP)`
+	local lines = { "<b>ORDER TICKETS</b>" }
+	for _, order in state.orders do
+		table.insert(lines, `\n<b>#{order.id} · {order.customerType}</b> · ☺ {order.happiness}%`)
+		for _, item in order.items do table.insert(lines, `  • {item}`) end
+	end
+	if #state.orders == 0 then table.insert(lines, "\nNo customers waiting") end
+	ticket.Text = table.concat(lines, "\n")
+	local trayLines = { "<b>YOUR TRAY</b>" }
+	for _, item in state.held do table.insert(trayLines, `• {item.name} ({math.floor(item.quality * 100)}%)`) end
+	if #state.held == 0 then table.insert(trayLines, "Empty") end
+	inventory.Text = table.concat(trayLines, "\n")
+end
+
+stateRemote.OnClientEvent:Connect(renderState)
+
+notifyRemote.OnClientEvent:Connect(showToast)
+local ok, initial = actionRemote:InvokeServer("GetState")
+if ok and initial then renderState(initial) end
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+</roblox>
