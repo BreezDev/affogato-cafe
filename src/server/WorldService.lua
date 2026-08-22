@@ -2177,7 +2177,7 @@ function WorldService.CreateDirtyDishes(player: Player, seatIndex: number?)
 	local dish = cylinder(dirty, `Dish_{seatIndex}_{os.time()}`, CFrame.new(seat.Position + Vector3.new(2.1, 2.25, 0)), Vector3.new(0.15, 1.8, 1.8), CREAM, Enum.Material.Marble)
 	dish.CanCollide = false
 	dish:SetAttribute("OwnerUserId", player.UserId)
-	local cup = cylinder(dirty, "DirtyCup", CFrame.new(seat.Position + Vector3.new(2.1, 2.75, 0)), Vector3.new(0.8, 0.72, 0.72), Color3.fromRGB(229, 220, 208), Enum.Material.SmoothPlastic)
+	local cup = cylinder(dirty, `Cup_{dish.Name}`, CFrame.new(seat.Position + Vector3.new(2.1, 2.75, 0)), Vector3.new(0.8, 0.72, 0.72), Color3.fromRGB(229, 220, 208), Enum.Material.SmoothPlastic)
 	cup.CanCollide = false
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Clear Table"
@@ -2196,9 +2196,19 @@ function WorldService.CleanDishes(player: Player, dishName: string): boolean
 	if not dirty then return false end
 	local dish = dirty:FindFirstChild(dishName)
 	if not dish then return false end
-	local cup = dirty:FindFirstChild("DirtyCup")
+	local cup = dirty:FindFirstChild(`Cup_{dishName}`)
 	if cup then cup:Destroy() end
 	dish:Destroy()
+	local seatIndex = tonumber(string.match(dishName, "^Dish_(%d+)_"))
+	local seats = cafe and cafe:FindFirstChild("CustomerSeats")
+	if seatIndex and seats then
+		for _, seat in seats:GetChildren() do
+			if seat:IsA("Seat") and seat:GetAttribute("SeatIndex") == seatIndex then
+				seat:SetAttribute("Cleanliness", 100)
+				break
+			end
+		end
+	end
 	return true
 end
 
@@ -2208,7 +2218,7 @@ function WorldService.CleanAnyDish(player: Player): boolean
 	if not dirty then return false end
 	for _, child in dirty:GetChildren() do
 		if child:IsA("BasePart") and string.match(child.Name, "^Dish_") then
-			local cup = dirty:FindFirstChild("DirtyCup")
+			local cup = dirty:FindFirstChild(`Cup_{child.Name}`)
 			if cup then cup:Destroy() end
 			child:Destroy()
 
@@ -3481,12 +3491,109 @@ function WorldService.UpdateCustomerMeter(customer: Model, happiness: number, ac
 	end
 
 	if icon and icon:IsA("TextLabel") then
-		icon.Text = accepted and "✓ ORDER TAKEN" or "♥"
+		local state = customer:GetAttribute("CustomerState")
+		icon.Text = state == "WaitingForSeat" and "Waiting for a table"
+			or state == "ReadyToOrder" and "Ready to order!"
+			or state == "WaitingForFood" and "Waiting for food"
+			or accepted and "✓ ORDER TAKEN"
+			or "♥"
 		icon.TextColor3 = accepted and Color3.fromRGB(211, 244, 207) or CREAM
 	end
 
 	if prompt and prompt:IsA("ProximityPrompt") then
 		prompt.Enabled = not accepted
+	end
+end
+
+local CUSTOMER_STATUS = {
+	Entering = "Heading inside…",
+	WaitingForSeat = "Waiting for a table",
+	ReadyToOrder = "Ready to order!",
+	WaitingForFood = "Waiting for food",
+	Eating = "Enjoying the order",
+	NeedsAttention = "Could you check in?",
+	Finished = "That was lovely!",
+	Leaving = "See you soon!",
+}
+
+function WorldService.SetCustomerState(customer: Model, state: string, personality: string?, orderId: number?)
+	if not customer or not customer.Parent or not customer.PrimaryPart then return end
+	customer:SetAttribute("CustomerState", state)
+	local root = customer.PrimaryPart
+	local gui = root:FindFirstChild("CustomerMeter")
+	local icon = gui and gui:FindFirstChild("Icon")
+	if icon and icon:IsA("TextLabel") then
+		local moment = state == "Eating"
+			and personality
+			and (string.find(personality, "Selfie", 1, true) or string.find(personality, "Inspecting", 1, true))
+			and personality
+			or nil
+		icon.Text = moment or CUSTOMER_STATUS[state] or state
+	end
+
+	local takePrompt = root:FindFirstChild("TakeOrderPrompt")
+	if takePrompt and takePrompt:IsA("ProximityPrompt") then
+		takePrompt.Enabled = state == "ReadyToOrder"
+	end
+	local oldServe = root:FindFirstChild("ServeOrderPrompt")
+	if oldServe then oldServe:Destroy() end
+	if state == "WaitingForFood" and orderId then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "ServeOrderPrompt"
+		prompt.ActionText = "Deliver Tray"
+		prompt.ObjectText = `Table #{orderId} • {personality or "Guest"}`
+		prompt.MaxActivationDistance = 9
+		prompt.RequiresLineOfSight = false
+		prompt.HoldDuration = 0.18
+		prompt:SetAttribute("OwnerUserId", customer:GetAttribute("OwnerUserId"))
+		prompt:SetAttribute("ServeOrderId", orderId)
+		prompt.Parent = root
+	end
+end
+
+function WorldService.BeginCustomerMeal(player: Player, customer: Model, recipeIds: { string }, personality: string, orderId: number)
+	if not customer or not customer.Parent or not customer.PrimaryPart then return end
+	WorldService.SetCustomerState(customer, "Eating", personality, orderId)
+	local root = customer.PrimaryPart
+	local meal = Instance.new("Model")
+	meal.Name = "ServedMeal"
+	meal.Parent = customer
+	for index, recipeId in recipeIds do
+		local isDrink = string.find(string.lower(recipeId), "latte") ~= nil
+			or string.find(string.lower(recipeId), "tea") ~= nil
+			or string.find(string.lower(recipeId), "smooth") ~= nil
+			or string.find(string.lower(recipeId), "boba") ~= nil
+		local visual = Instance.new("Part")
+		visual.Name = `Serving_{index}`
+		visual.Shape = isDrink and Enum.PartType.Cylinder or Enum.PartType.Ball
+		visual.Size = isDrink and Vector3.new(0.8, 0.65, 0.65) or Vector3.new(0.7, 1.05, 1.05)
+		visual.Color = isDrink and Color3.fromRGB(183, 132, 93) or Color3.fromRGB(238, 190, 125)
+		visual.Material = Enum.Material.SmoothPlastic
+		visual.CanCollide = false
+		visual.Massless = true
+		visual.CFrame = root.CFrame * CFrame.new((index - 1) * 0.8 - 0.4, 0.4, -1.4)
+		visual.Parent = meal
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = root
+		weld.Part1 = visual
+		weld.Parent = visual
+		task.delay(2.5 + index * 1.2, function()
+			if visual.Parent then
+				TweenService:Create(visual, TweenInfo.new(3, Enum.EasingStyle.Sine), {
+					Size = visual.Size * 0.18,
+					Transparency = 0.75,
+				}):Play()
+			end
+		end)
+	end
+	if personality == "Influencer" then
+		task.delay(1.2, function()
+			if customer.Parent then WorldService.SetCustomerState(customer, "Eating", "📸 Selfie!", orderId) end
+		end)
+	elseif personality == "Food Critic" or personality == "Critic" then
+		task.delay(1.2, function()
+			if customer.Parent then WorldService.SetCustomerState(customer, "Eating", "Inspecting every detail…", orderId) end
+		end)
 	end
 end
 
@@ -3607,6 +3714,7 @@ function WorldService.SendCustomerAway(player: Player, customer: Model, happy: b
 	end
 
 	local oldSeat = customer:GetAttribute("SeatIndex")
+	WorldService.SetCustomerState(customer, "Leaving", customer:GetAttribute("Personality"), customer:GetAttribute("OrderId"))
 	if happy and oldSeat then
 		WorldService.CreateDirtyDishes(player, oldSeat)
 	end

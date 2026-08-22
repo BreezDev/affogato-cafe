@@ -27,6 +27,8 @@ export type Order = {
 	groupType: string,
 	groupSize: number,
 	personality: string,
+	state: string,
+	servedAt: number?,
 }
 
 local queues: { [Player]: { Order } } = {}
@@ -275,12 +277,18 @@ function OrderService.Spawn(player: Player)
 		groupType = group.name,
 		groupSize = groupSize,
 		personality = personality.name,
+		state = "Entering",
+		servedAt = nil,
 	}
 
 	nextIds[player] = id + 1
 	table.insert(queue, order)
 	if worldService.SeatCustomer then
 		order.seatIndex = worldService.SeatCustomer(player, customerModel, id)
+	end
+	order.state = order.seatIndex and "ReadyToOrder" or "WaitingForSeat"
+	if worldService.SetCustomerState then
+		worldService.SetCustomerState(customerModel, order.state, personality.name, id)
 	end
 	worldService.UpdateCustomerMeter(customerModel, 100, false)
 	OrderService.Changed:Fire(player)
@@ -291,11 +299,15 @@ function OrderService.Accept(player: Player, orderId: number): (boolean, string)
 		if order.id == orderId then
 			if order.accepted then return false, "You already took this order." end
 			order.accepted = true
+			order.state = "WaitingForFood"
 			order.acceptedAt = workspace:GetServerTimeNow()
 			if not order.seatIndex and worldService.SeatCustomer then
 				order.seatIndex = worldService.SeatCustomer(player, order.model, order.id)
 			end
 			worldService.UpdateCustomerMeter(order.model, order.happiness, true)
+			if worldService.SetCustomerState then
+				worldService.SetCustomerState(order.model, order.state, order.personality, order.id)
+			end
 			refreshPositions(player)
 			OrderService.Changed:Fire(player)
 
@@ -321,14 +333,17 @@ end
 function OrderService.TryComplete(
 	player: Player,
 	prepared: { any },
-	serviceSpeedMultiplier: number?
+	serviceSpeedMultiplier: number?,
+	targetOrderId: number?
 ): (boolean, string, number, number, any)
 	local queue = getQueue(player)
 	local orderIndex: number? = nil
 	local order: Order? = nil
 
 	for index, candidate in queue do
-		if candidate.accepted then
+		if candidate.accepted and candidate.state == "WaitingForFood"
+			and (not targetOrderId or candidate.id == targetOrderId)
+		then
 			orderIndex = index
 			order = candidate
 			break
@@ -415,10 +430,33 @@ function OrderService.TryComplete(
 		if used[index] then table.remove(prepared, index) end
 	end
 
-	table.remove(queue, orderIndex)
-	worldService.SendCustomerAway(player, order.model, true)
-	refreshPositions(player)
+	order.accepted = false
+	order.state = "Eating"
+	order.servedAt = workspace:GetServerTimeNow()
+	if worldService.BeginCustomerMeal then
+		worldService.BeginCustomerMeal(player, order.model, order.items, order.personality, order.id)
+	end
 	OrderService.Changed:Fire(player)
+
+	-- Keep the party physically at its table long enough for the meal, reactions,
+	-- and dishes to be readable. Rewards are still granted at delivery time.
+	task.delay(math.clamp(7 + #order.items * 2, 9, 15), function()
+		if not order.model or not order.model.Parent then return end
+		order.state = "Finished"
+		if worldService.SetCustomerState then
+			worldService.SetCustomerState(order.model, "Finished", order.personality, order.id)
+		end
+		task.wait(1.5)
+		for index, candidate in getQueue(player) do
+			if candidate == order then
+				table.remove(getQueue(player), index)
+				break
+			end
+		end
+		worldService.SendCustomerAway(player, order.model, true)
+		refreshPositions(player)
+		OrderService.Changed:Fire(player)
+	end)
 
 	local score = speed * 0.4 + quality * 0.6
 	local reaction = score >= 0.9 and "This is SO good!"
@@ -512,6 +550,17 @@ function OrderService.Start(world, day, events, profiles)
 					local changed = false
 					for index = #queue, 1, -1 do
 						local order = queue[index]
+						if order.state == "WaitingForSeat" and worldService.SeatCustomer then
+							order.seatIndex = worldService.SeatCustomer(player, order.model, order.id)
+							if order.seatIndex then
+								order.state = "ReadyToOrder"
+								if worldService.SetCustomerState then
+									worldService.SetCustomerState(order.model, order.state, order.personality, order.id)
+								end
+								changed = true
+							end
+						end
+						if order.state == "Eating" or order.state == "Finished" then continue end
 						local elapsed = workspace:GetServerTimeNow() - order.createdAt
 						order.happiness = math.floor(math.clamp(100 * (1 - elapsed / order.patience), 0, 100))
 						worldService.UpdateCustomerMeter(order.model, order.happiness, order.accepted)

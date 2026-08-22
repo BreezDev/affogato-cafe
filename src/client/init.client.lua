@@ -21,6 +21,7 @@ local Economy = require(shared.Economy)
 local Config = require(shared.Config)
 local Meta = require(shared.Meta)
 local RemoteNames = require(shared.Remotes)
+local SoundConfig = require(shared.SoundConfig)
 
 local remotes = ReplicatedStorage:WaitForChild(RemoteNames.Folder)
 local stateRemote = remotes:WaitForChild(RemoteNames.State) :: RemoteEvent
@@ -93,13 +94,11 @@ workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 end)
 
 local function playFeedback(kind: string)
+	local assetId = kind == "success" and SoundConfig.Ding or SoundConfig.UIClick
+	if assetId == 0 then return end
 	local sound = Instance.new("Sound")
 	sound.Volume = 0.28
-	sound.SoundId = kind == "success"
-		and "rbxasset://sounds/electronicpingshort.wav"
-		or kind == "click"
-		and "rbxasset://sounds/clickfast.wav"
-		or "rbxasset://sounds/button.wav"
+	sound.SoundId = `rbxassetid://{assetId}`
 	sound.Parent = SoundService
 	sound:Play()
 	sound.Ended:Once(function() sound:Destroy() end)
@@ -2564,6 +2563,12 @@ local function connectPrompt(prompt: ProximityPrompt)
 			return
 		end
 
+		local serveOrderId = prompt:GetAttribute("ServeOrderId")
+		if serveOrderId then
+			actionRemote:InvokeServer("Serve", serveOrderId)
+			return
+		end
+
 		local placementId = prompt:GetAttribute("BuildPlacementId")
 		if placementId and ownerUserId == player.UserId then
 			actionRemote:InvokeServer("EditFurniture", {
@@ -2722,8 +2727,9 @@ local function renderState(state)
 	orderCard.Visible = first ~= nil
 	if first then
 		local lines = {
-			`<b>#{first.id}  •  {first.customerName or first.customerType}</b>\n<font color="#9A756D">{first.groupType or first.customerType} • {first.personality or "Guest"}</font>`,
+			`<b>TABLE #{first.seatIndex or "—"}  •  {first.customerName or first.customerType}</b>\n<font color="#9A756D">Ticket #{first.id} • {first.groupType or first.customerType} • {first.personality or "Guest"}</font>`,
 			`☺ {first.happiness}%`,
+			`{first.state or "WaitingForFood"}`,
 			"",
 		}
 		for _, item in first.items do
