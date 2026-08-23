@@ -88,6 +88,7 @@ local function serializeState(player: Player)
 			personality = order.personality,
 			state = order.state,
 			seatIndex = order.seatIndex,
+			tableNumber = WorldService.GetTableNumber(player, order.seatIndex),
 		})
 	end
 

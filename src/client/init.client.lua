@@ -378,6 +378,24 @@ local buildBtn = navButton(rightNav, "🪑", "BUILD")
 local inventoryBtn = navButton(rightNav, "📦", "INVENTORY")
 local lifeBtn = navButton(leftNav, "🌆", "CITY")
 
+-- Management lives in one tactile phone entry point; the work HUD remains out
+-- for moment-to-moment service. This replaces the prototype wall of side tabs.
+leftNav.Visible = false
+rightNav.Visible = false
+local phoneBtn = button(gui, "📱  PHONE", UDim2.fromOffset(142, 52), UDim2.new(0, 22, 1, -76), COLORS.Pink)
+phoneBtn.TextColor3 = COLORS.White
+phoneBtn.TextSize = 16
+phoneBtn.ZIndex = 18
+stroke(phoneBtn, COLORS.White, 2, 0.4)
+local phoneBadge = textLabel(phoneBtn, "!", UDim2.fromOffset(24, 24), UDim2.new(1, -16, 0, -8), 13, true)
+phoneBadge.BackgroundColor3 = COLORS.Red
+phoneBadge.TextColor3 = COLORS.White
+phoneBadge.TextXAlignment = Enum.TextXAlignment.Center
+phoneBadge.TextYAlignment = Enum.TextYAlignment.Center
+phoneBadge.ZIndex = 20
+corner(phoneBadge, 99)
+phoneBadge.Visible = false
+
 -- =========================
 -- COMPACT ORDER CARD
 -- =========================
@@ -436,10 +454,15 @@ end)
 -- EVENT BANNER
 -- =========================
 
-local eventBanner = card(gui, "EventBanner", UDim2.fromOffset(520, 48), UDim2.new(0.5, -260, 0, 92))
+local eventBanner = card(gui, "EventBanner", UDim2.fromOffset(540, 68), UDim2.new(0.5, -270, 0, 88))
 eventBanner.Visible = false
 eventBanner.BackgroundColor3 = Color3.fromRGB(255, 231, 187)
-local eventText = textLabel(eventBanner, "", UDim2.new(1, -24, 1, 0), UDim2.fromOffset(12, 0), 15, true)
+local eventIcon = textLabel(eventBanner, "✨", UDim2.fromOffset(48, 48), UDim2.fromOffset(10, 10), 25, true)
+eventIcon.BackgroundColor3 = Color3.fromRGB(255, 248, 226)
+eventIcon.TextXAlignment = Enum.TextXAlignment.Center
+eventIcon.TextYAlignment = Enum.TextYAlignment.Center
+corner(eventIcon, 14)
+local eventText = textLabel(eventBanner, "", UDim2.new(1, -78, 1, -8), UDim2.fromOffset(70, 4), 14, true)
 eventText.TextXAlignment = Enum.TextXAlignment.Center
 
 -- =========================
@@ -1042,14 +1065,36 @@ local function openInventory()
 	showModal("Inventory", "Ingredients, quality, and incoming supplier deliveries.")
 
 	local scroll = scrollingList()
+	local ingredientIcons = { Beans = "☕", Milk = "🥛", Gelato = "🍨", Flour = "🥐", Butter = "🧈", Sugar = "🧁", Chocolate = "🍫", Tea = "🍵", Fruit = "🍓" }
 	for _, row in latestState.inventory do
-		addListRow(
-			scroll,
-			row.name,
-			`{row.amount} in stock  •  {math.floor(row.quality * 100)}% quality`,
-			nil,
-			nil
-		)
+		local low = row.amount <= 5
+		local cardRow = Instance.new("Frame")
+		cardRow.Size = UDim2.new(1, -10, 0, 92)
+		cardRow.BackgroundColor3 = low and Color3.fromRGB(255, 231, 226) or COLORS.Cream2
+		cardRow.BorderSizePixel = 0
+		cardRow.Parent = scroll
+		corner(cardRow, 15)
+		stroke(cardRow, low and COLORS.Red or COLORS.Cream, 1, 0.2)
+		local preview = Instance.new("Frame")
+		preview.Size = UDim2.fromOffset(72, 72)
+		preview.Position = UDim2.fromOffset(10, 10)
+		preview.BackgroundColor3 = COLORS.White
+		preview.BorderSizePixel = 0
+		preview.Parent = cardRow
+		corner(preview, 14)
+		local icon = "📦"
+		for key, value in ingredientIcons do if string.find(row.name, key, 1, true) then icon = value break end end
+		addCardPreview(preview, icon, low and COLORS.Red or COLORS.Green)
+		local nameLabel = textLabel(cardRow, row.name, UDim2.new(1, -105, 0, 26), UDim2.fromOffset(94, 12), 17, true)
+		nameLabel.ZIndex = 25
+		local stockLabel = textLabel(cardRow, `{row.amount} in stock  •  {math.floor(row.quality * 100)}% FRESH`, UDim2.new(1, -105, 0, 24), UDim2.fromOffset(94, 40), 13, false)
+		stockLabel.TextColor3 = low and COLORS.Red or COLORS.GreenDark
+		stockLabel.ZIndex = 25
+		if low then
+			local warning = textLabel(cardRow, "● LOW STOCK", UDim2.fromOffset(105, 20), UDim2.new(1, -118, 1, -26), 11, true)
+			warning.TextColor3 = COLORS.Red
+			warning.ZIndex = 25
+		end
 	end
 
 	for _, delivery in latestState.deliveries do
@@ -1930,7 +1975,7 @@ end
 local openLife: (() -> ())?
 
 local function openManagement()
-	showModal("Café Management", "All management tools in one place.")
+	showModal("My Café Phone", "Tap an app — notifications mark something that needs you.")
 	local grid = Instance.new("Frame")
 	grid.Size = UDim2.fromScale(1, 1)
 	grid.BackgroundTransparency = 1
@@ -1938,28 +1983,47 @@ local function openManagement()
 	grid.Parent = content
 
 	local layout = Instance.new("UIGridLayout")
-	layout.CellSize = UDim2.fromOffset(190, 76)
+	layout.CellSize = UDim2.fromOffset(150, 92)
 	layout.CellPadding = UDim2.fromOffset(12, 12)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.VerticalAlignment = Enum.VerticalAlignment.Top
 	layout.Parent = grid
 
 	local categories = {
+		{ "🧾 Orders", function()
+			hideModal(false)
+			workTab = "Orders"
+			orderCard.Visible = true
+		end },
+		{ "🎁 Daily Reward", openDaily, latestState and latestState.dailyClaimable and 1 or 0 },
+		{ "🎯 Quests", openChallenges, latestState and (function() local n = 0 for _, q in latestState.challenges or {} do if not q.claimed and q.progress >= q.target then n += 1 end end return n end)() or 0 },
 		{ "📦 Inventory", openInventory },
 		{ "🚚 Suppliers", openSuppliers },
+		{ "🚚 Deliveries", openInventory, latestState and #latestState.deliveries or 0 },
 		{ "⚡ Upgrades", openUpgrades },
 		{ "👥 Staff", openStaff },
 		{ "🪑 Build", openBuild },
-		{ "🎯 Challenges", openChallenges },
+		{ "🎉 Events", openEvents, latestState and latestState.event and 1 or 0 },
+		{ "🎟 Codes", openCodes },
 		{ "🛒 Robux Shop", openShop },
 		{ "⚙ Settings", openSettings },
 		{ "🌆 City & Life", openLife },
 	}
 
 	for _, entry in categories do
-		local b = button(grid, entry[1], UDim2.fromOffset(190, 76), nil, COLORS.Cream2)
+		local b = button(grid, entry[1], UDim2.fromOffset(150, 92), nil, COLORS.Cream2)
 		b.TextSize = 16
 		b.ZIndex = 24
+		local badgeCount = tonumber(entry[3]) or 0
+		if badgeCount > 0 then
+			local badge = textLabel(b, badgeCount > 9 and "9+" or tostring(badgeCount), UDim2.fromOffset(24, 24), UDim2.new(1, -20, 0, -6), 11, true)
+			badge.BackgroundColor3 = COLORS.Red
+			badge.TextColor3 = COLORS.White
+			badge.TextXAlignment = Enum.TextXAlignment.Center
+			badge.TextYAlignment = Enum.TextYAlignment.Center
+			badge.ZIndex = 26
+			corner(badge, 99)
+		end
 		local callback = entry[2]
 		if type(callback) == "function" then
 			table.insert(connections, b.Activated:Connect(callback))
@@ -2545,6 +2609,7 @@ staffBtn.Activated:Connect(openStaff)
 buildBtn.Activated:Connect(openBuild)
 inventoryBtn.Activated:Connect(openInventory)
 lifeBtn.Activated:Connect(openLife)
+phoneBtn.Activated:Connect(openManagement)
 
 cashChip.Activated:Connect(openShop)
 levelChip.Activated:Connect(openUpgrades)
@@ -2775,7 +2840,10 @@ local function renderState(state)
 
 	if state.event then
 		eventBanner.Visible = true
-		eventText.Text = `⚡ {state.event.name}  •  {state.event.description}  •  {state.event.endsIn}s`
+		eventIcon.Text = state.event.icon or "✨"
+		local minutes = math.floor(state.event.endsIn / 60)
+		local seconds = state.event.endsIn % 60
+		eventText.Text = `{string.upper(state.event.name)}  •  {minutes}:{string.format("%02d", seconds)}\n{state.event.description}`
 	else
 		eventBanner.Visible = false
 	end
@@ -2794,7 +2862,7 @@ local function renderState(state)
 		orderBody.Text = #lines > 0 and table.concat(lines, "\n\n") or "No staff hired yet."
 	elseif first then
 		local lines = {
-			`<b>TABLE #{first.seatIndex or "—"}  •  {first.customerName or first.customerType}</b>\n<font color="#9A756D">Ticket #{first.id} • {first.groupType or first.customerType} • {first.personality or "Guest"}</font>`,
+			`<b>TABLE {first.tableNumber or "—"}  •  {first.customerName or first.customerType}</b>\n<font color="#9A756D">Ticket #{first.id} • {first.groupType or first.customerType} • {first.personality or "Guest"}</font>`,
 			`☺ {first.happiness}%`,
 			`{first.state or "WaitingForFood"}`,
 			"",

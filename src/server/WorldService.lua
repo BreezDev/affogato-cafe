@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Meta = require(ReplicatedStorage.Affogato.Meta)
+local Economy = require(ReplicatedStorage.Affogato.Economy)
 
 local WorldService = {}
 
@@ -1232,12 +1233,14 @@ local function buildCafe(player: Player, lot: Model)
 	-- Real dining seats: customers are seated first and the order prompt stays
 	-- on the table group, so players can take orders at the table.
 	local seatNumber = 0
+	local tableNumber = 0
 	for _, localPos in {
 		Vector3.new(-25, 0, 10), Vector3.new(-14, 0, 10),
 		Vector3.new(-25, 0, 21), Vector3.new(-14, 0, 21),
 		Vector3.new(13, 0, 10), Vector3.new(24, 0, 10),
 		Vector3.new(13, 0, 21), Vector3.new(24, 0, 21),
 	} do
+		tableNumber += 1
 		cylinder(equipment, "TableTop", worldCF(player, localPos.X, 3.1, localPos.Z), Vector3.new(0.35, 4.5, 4.5), CREAM, Enum.Material.Marble)
 		cylinder(equipment, "TableLeg", worldCF(player, localPos.X, 1.6, localPos.Z), Vector3.new(3, 0.5, 0.5), GOLD, Enum.Material.Metal)
 
@@ -1246,6 +1249,12 @@ local function buildCafe(player: Player, lot: Model)
 		local flower = part(equipment, "TableFlower", worldCF(player, localPos.X, 4.05, localPos.Z), Vector3.new(0.5, 0.5, 0.5), SAGE, Enum.Material.SmoothPlastic)
 		flower.Shape = Enum.PartType.Ball
 		flower.CanCollide = false
+		local numberStand = part(equipment, `TableNumberStand_{tableNumber}`, worldCF(player, localPos.X, 3.72, localPos.Z - 0.82), Vector3.new(0.16, 1.15, 0.16), GOLD, Enum.Material.Metal)
+		numberStand.CanCollide = false
+		local numberCard = part(equipment, `TableNumber_{tableNumber}`, worldCF(player, localPos.X, 4.48, localPos.Z - 0.82), Vector3.new(2.1, 1.05, 0.16), COCOA, Enum.Material.Wood)
+		numberCard.CanCollide = false
+		surfaceText(numberCard, `TABLE {tableNumber}`, Enum.NormalId.Front, CREAM)
+		surfaceText(numberCard, `TABLE {tableNumber}`, Enum.NormalId.Back, CREAM)
 
 		for glassIndex = -1, 1, 2 do
 			local water = cylinder(
@@ -1271,6 +1280,7 @@ local function buildCafe(player: Player, lot: Model)
 			seat.Color = BLUSH
 			seat.Material = Enum.Material.Fabric
 			seat:SetAttribute("SeatIndex", seatNumber)
+			seat:SetAttribute("TableNumber", tableNumber)
 			seat:SetAttribute("ReservedOrderId", 0)
 			seat:SetAttribute("Cleanliness", 100)
 			seat.Parent = customerSeats
@@ -1315,6 +1325,16 @@ local function buildCafe(player: Player, lot: Model)
 	-- Owner sign sits high above the front doors and never intersects the entrance.
 	local sign = part(shell, "CafeSign", worldCF(player, 0, 15.3, 27.55), Vector3.new(28, 3.0, 0.42), COCOA, Enum.Material.Wood)
 	surfaceText(sign, `{player.DisplayName}'s  ♡  AFFOGATO CAFÉ`, Enum.NormalId.Front, CREAM)
+
+	-- Front patio gives visitors a reason to stop outside each player's café.
+	local deliveryPad = part(shell, "DeliveryPickupPad", worldCF(player, -29, 0.68, 32), Vector3.new(13, 0.18, 8), Color3.fromRGB(224, 198, 156), Enum.Material.Cobblestone)
+	deliveryPad.CanCollide = false
+	local deliverySign = part(shell, "DeliveryPickupSign", worldCF(player, -34.5, 3.1, 34), Vector3.new(0.35, 4.6, 7), SAGE, Enum.Material.Wood)
+	surfaceText(deliverySign, "📦\nDELIVERIES", Enum.NormalId.Left, CREAM)
+	for stripe = -5, 5, 2 do
+		local mark = part(shell, "DeliveryPadMark", worldCF(player, -29 + stripe, 0.8, 35.2), Vector3.new(0.8, 0.04, 1.2), CREAM, Enum.Material.Neon)
+		mark.CanCollide = false
+	end
 
 	-- Front patio gives visitors a reason to stop outside each player's café.
 	for _, x in { -20, 20 } do
@@ -2179,6 +2199,20 @@ function WorldService.CreateDirtyDishes(player: Player, seatIndex: number?)
 	dish:SetAttribute("OwnerUserId", player.UserId)
 	local cup = cylinder(dirty, `Cup_{dish.Name}`, CFrame.new(seat.Position + Vector3.new(2.1, 2.75, 0)), Vector3.new(0.8, 0.72, 0.72), Color3.fromRGB(229, 220, 208), Enum.Material.SmoothPlastic)
 	cup.CanCollide = false
+	local napkin = part(dirty, `Mess_{dish.Name}_Napkin`, CFrame.new(seat.Position + Vector3.new(1.25, 2.32, 0.75)) * CFrame.Angles(0, math.rad(18), math.rad(7)), Vector3.new(1.2, 0.05, 0.9), Color3.fromRGB(247, 239, 225), Enum.Material.Fabric)
+	napkin.CanCollide = false
+	for index = 1, 7 do
+		local angle = index * 2.39
+		local crumb = part(dirty, `Mess_{dish.Name}_Crumb`, CFrame.new(seat.Position + Vector3.new(2.1 + math.cos(angle) * 1.05, 2.38, math.sin(angle) * 0.85)), Vector3.new(0.13, 0.09, 0.13), Color3.fromRGB(139, 92, 54), Enum.Material.SmoothPlastic)
+		crumb.Shape = Enum.PartType.Ball
+		crumb.CanCollide = false
+	end
+	if math.random() < 0.4 then
+		local spill = cylinder(dirty, `Mess_{dish.Name}_Spill`, CFrame.new(seat.Position + Vector3.new(2.7, 2.36, -0.7)), Vector3.new(0.035, 1.5, 1.1), Color3.fromRGB(133, 88, 61), Enum.Material.SmoothPlastic)
+		spill.Transparency = 0.25
+		spill.CanCollide = false
+	end
+	billboard(dish, `🫧 DIRTY • TABLE {seat:GetAttribute("TableNumber") or seatIndex}`, Vector3.new(0, 2.2, 0))
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Clear Table"
 	prompt.ObjectText = "Dirty Dishes"
@@ -2198,6 +2232,9 @@ function WorldService.CleanDishes(player: Player, dishName: string): boolean
 	if not dish then return false end
 	local cup = dirty:FindFirstChild(`Cup_{dishName}`)
 	if cup then cup:Destroy() end
+	for _, visual in dirty:GetChildren() do
+		if string.find(visual.Name, `Mess_{dishName}_`, 1, true) == 1 then visual:Destroy() end
+	end
 	dish:Destroy()
 	local seatIndex = tonumber(string.match(dishName, "^Dish_(%d+)_"))
 	local seats = cafe and cafe:FindFirstChild("CustomerSeats")
@@ -2220,6 +2257,9 @@ function WorldService.CleanAnyDish(player: Player): boolean
 		if child:IsA("BasePart") and string.match(child.Name, "^Dish_") then
 			local cup = dirty:FindFirstChild(`Cup_{child.Name}`)
 			if cup then cup:Destroy() end
+			for _, visual in dirty:GetChildren() do
+				if string.find(visual.Name, `Mess_{child.Name}_`, 1, true) == 1 then visual:Destroy() end
+			end
 			child:Destroy()
 
 			local seats = cafe and cafe:FindFirstChild("CustomerSeats")
@@ -2234,6 +2274,30 @@ function WorldService.CleanAnyDish(player: Player): boolean
 		end
 	end
 	return false
+end
+
+function WorldService.GetTableNumber(player: Player, seatIndex: number?): number?
+	if not seatIndex then return nil end
+	local cafe = WorldService.GetCafe(player)
+	local seats = cafe and cafe:FindFirstChild("CustomerSeats")
+	if not seats then return nil end
+	for _, seat in seats:GetChildren() do
+		if seat:IsA("Seat") and seat:GetAttribute("SeatIndex") == seatIndex then
+			return tonumber(seat:GetAttribute("TableNumber"))
+		end
+	end
+	return nil
+end
+
+function WorldService.PeekDirtyTable(player: Player): number?
+	local cafe = WorldService.GetCafe(player)
+	local dirty = cafe and cafe:FindFirstChild("DirtyDishes")
+	if not dirty then return nil end
+	for _, child in dirty:GetChildren() do
+		local seatIndex = child:IsA("BasePart") and tonumber(string.match(child.Name, "^Dish_(%d+)_")) or nil
+		if seatIndex then return WorldService.GetTableNumber(player, seatIndex) end
+	end
+	return nil
 end
 
 function WorldService.StaffChatBubble(player: Player, staffId: string, text: string)
@@ -2860,7 +2924,18 @@ function WorldService.ShowDelivery(player: Player, ingredientName: string)
 	for i = 1, 3 do
 		local box = part(model, "DeliveryBox", worldCF(player, -27 + i * 2.0, 1.3, 22), Vector3.new(1.8, 1.8, 1.8), Color3.fromRGB(183, 132, 82), Enum.Material.WoodPlanks)
 		box.CanCollide = false
+		local ribbon = part(model, "BoxRibbon", box.CFrame * CFrame.new(0, 0.94, 0), Vector3.new(1.9, 0.12, 0.32), SAGE, Enum.Material.Fabric)
+		ribbon.CanCollide = false
 	end
+	local courier = Instance.new("Model")
+	courier.Name = "MiraCourier"
+	courier.Parent = model
+	local courierBody = part(courier, "Body", worldCF(player, -30, 2.1, 24), Vector3.new(1.8, 2.5, 1.1), SAGE, Enum.Material.Fabric)
+	local courierHead = part(courier, "Head", worldCF(player, -30, 4.15, 24), Vector3.new(1.45, 1.45, 1.45), Color3.fromRGB(226, 190, 165), Enum.Material.SmoothPlastic)
+	courierHead.Shape = Enum.PartType.Ball
+	local carriedBox = part(courier, "CarriedBox", worldCF(player, -30, 2.4, 22.95), Vector3.new(1.55, 1.25, 0.9), Color3.fromRGB(183, 132, 82), Enum.Material.WoodPlanks)
+	for _, courierPart in courier:GetChildren() do if courierPart:IsA("BasePart") then courierPart.CanCollide = false end end
+	billboard(courierBody, "MIRA • COURIER\nFresh delivery!", Vector3.new(0, 3.6, 0))
 
 	billboard(body, `🚚 {ingredientName}`, Vector3.new(0, 5.5, 0))
 	task.delay(12, function()
@@ -3135,6 +3210,37 @@ function WorldService.RenderExpansion(player: Player, expansionLevel: number)
 			for _, x in { -27, 27 } do
 				part(skyline, "SkyColumn", worldCF(player, x, y - 2.8, -7), Vector3.new(1.2, 5.6, 1.2), ROSE, Enum.Material.Marble)
 			end
+		end
+
+		-- Each early expansion has a recognizable architectural unlock instead of
+		-- only increasing an invisible build boundary.
+		if expansionLevel >= 2 then
+			part(skyline, "DiningWingFloor", worldCF(player, 43, 0.65, 8), Vector3.new(10, 0.9, 40), Color3.fromRGB(234, 216, 202), Enum.Material.WoodPlanks)
+			part(skyline, "DiningWingWall", worldCF(player, 48, 7, 8), Vector3.new(0.7, 13, 40), CREAM, Enum.Material.Plaster)
+			for z = -6, 22, 9 do
+				local window = part(skyline, "DiningWingWindow", worldCF(player, 47.6, 7.5, z), Vector3.new(0.2, 6.8, 6.2), GLASS, Enum.Material.Glass)
+				window.Transparency = 0.28
+			end
+		end
+		if expansionLevel >= 3 then
+			local bakeryFloor = part(skyline, "BakeryWing", worldCF(player, -43, 0.7, -12), Vector3.new(11, 1, 31), Color3.fromRGB(224, 205, 190), Enum.Material.Cobblestone)
+			bakeryFloor:SetAttribute("Unlock", "Bakery Kitchen")
+			local bakerySign = part(skyline, "BakeryWingSign", worldCF(player, -47.8, 8, -3), Vector3.new(0.25, 4.5, 12), BLUSH, Enum.Material.Neon)
+			surfaceText(bakerySign, "BAKERY\nKITCHEN", Enum.NormalId.Left, CREAM)
+		end
+		if expansionLevel >= 5 then
+			part(skyline, "PatioDeck", worldCF(player, 0, 0.72, 39), Vector3.new(48, 0.45, 15), Color3.fromRGB(155, 108, 76), Enum.Material.WoodPlanks)
+			for x = -20, 20, 10 do
+				local lantern = part(skyline, "PatioLantern", worldCF(player, x, 8.5, 44), Vector3.new(0.55, 0.55, 0.55), Color3.fromRGB(255, 222, 154), Enum.Material.Neon)
+				lantern.Shape = Enum.PartType.Ball
+			end
+		end
+		if expansionLevel >= 6 then
+			for stepIndex = 1, 9 do
+				part(skyline, "LoungeStair", worldCF(player, 27, 1 + stepIndex * 0.65, -18 + stepIndex * 1.15), Vector3.new(7, 0.55, 1.3), DARK_WOOD, Enum.Material.WoodPlanks)
+			end
+			local loungeSign = part(skyline, "UpperLoungeSign", worldCF(player, 0, 19.2, 10), Vector3.new(18, 2.5, 0.3), COCOA, Enum.Material.Wood)
+			surfaceText(loungeSign, "UPSTAIRS LOUNGE ♡", Enum.NormalId.Front, CREAM)
 		end
 	end
 end
@@ -3440,6 +3546,45 @@ function WorldService.CreateCustomer(player: Player, id: number, queuePosition: 
 	icon.Font = Enum.Font.GothamBold
 	icon.TextScaled = true
 	icon.Parent = gui
+
+	local specialStyle = {
+		VIP = { "👑 VIP GUEST", Color3.fromRGB(255, 216, 103), "+TIP • +FAME" },
+		Influencer = { "📸 INFLUENCER", Color3.fromRGB(246, 151, 193), "VIRAL POST CHANCE" },
+		FoodCritic = { "✦ CAFÉ CRITIC", Color3.fromRGB(218, 210, 238), "REVIEW IN PROGRESS" },
+		Celebrity = { "★ CELEBRITY", Color3.fromRGB(246, 184, 91), "BONUS TIPS • FAME" },
+	}
+	local style = specialStyle[customerType]
+	if style then
+		gui.Size = UDim2.fromOffset(190, 62)
+		local badge = Instance.new("TextLabel")
+		badge.Name = "SpecialBadge"
+		badge.Size = UDim2.new(1, 0, 0, 27)
+		badge.Position = UDim2.fromOffset(0, -27)
+		badge.BackgroundColor3 = Color3.fromRGB(55, 43, 42)
+		badge.BackgroundTransparency = 0.08
+		badge.Text = `{style[1]}\n{style[3]}`
+		badge.TextColor3 = style[2]
+		badge.Font = Enum.Font.GothamBold
+		badge.TextScaled = true
+		badge.Parent = gui
+		Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 9)
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Name = "SpecialCustomerSparkle"
+		sparkle.Color = ColorSequence.new(style[2])
+		sparkle.LightEmission = 0.45
+		sparkle.Rate = 3
+		sparkle.Lifetime = NumberRange.new(0.7, 1.2)
+		sparkle.Speed = NumberRange.new(0.3, 0.8)
+		sparkle.SpreadAngle = Vector2.new(35, 35)
+		sparkle.Parent = root
+		local head = customer:FindFirstChild("Head")
+		if customerType == "VIP" and head and head:IsA("BasePart") then
+			weldAccessory(head, "VIPCrown", Vector3.new(1.65, 0.45, 1.65), CFrame.new(0, 1.05, 0), style[2], Enum.PartType.Cylinder).Material = Enum.Material.Neon
+		elseif customerType == "Influencer" and head and head:IsA("BasePart") then
+			local phoneProp = weldAccessory(head, "SelfiePhone", Vector3.new(0.55, 1.0, 0.12), CFrame.new(1.2, -0.1, -0.65) * CFrame.Angles(0, math.rad(-15), math.rad(12)), Color3.fromRGB(48, 46, 52))
+			phoneProp.Material = Enum.Material.Metal
+		end
+	end
 
 	if workspace:GetAttribute("AffogatoEventId") == "BirthdayParty" and addPartyHat then
 		addPartyHat(customer)
@@ -3937,7 +4082,7 @@ function WorldService.RefreshEquipment(player: Player, profile)
 	}
 	for id, tier in profile.equipment do
 		local pos = positions[id]
-		if pos and tier >= 2 then
+		if pos then
 			local accent = tier >= 8 and GOLD or tier >= 5 and BLUSH or SAGE
 			local rail = part(visuals, `{id}_Accent`, worldCF(player, pos.X, pos.Y, pos.Z), Vector3.new(5.0, 0.16, 0.16), accent, tier >= 8 and Enum.Material.Neon or Enum.Material.Metal)
 			rail.CanCollide = false

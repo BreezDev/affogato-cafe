@@ -146,6 +146,7 @@ local function work(player: Player, staffId: string, employee, candidate)
 	end
 
 	if candidate.role == "Cashier" or candidate.role == "Manager" then
+		setActivity(player, staffId, employee, candidate, "Working at Register")
 		local profile = profiles.Get(player)
 		if not profile then return end
 		if #orders.GetAcceptedQueue(player) == 0 and candidate.role == "Manager" then
@@ -165,6 +166,7 @@ local function work(player: Player, staffId: string, employee, candidate)
 	end
 
 	if candidate.role == "DeliveryDriver" or candidate.role == "Security" or candidate.role == "SocialMedia" then
+		setActivity(player, staffId, employee, candidate, candidate.role == "DeliveryDriver" and "Checking Deliveries" or candidate.role == "Security" and "Watching Entrance" or "Creating Café Post")
 		if world.StaffChatBubble and math.random() < 0.18 then
 			local line = candidate.role == "DeliveryDriver" and "Delivery run!"
 				or candidate.role == "Security" and "All good here."
@@ -189,6 +191,9 @@ local function work(player: Player, staffId: string, employee, candidate)
 		end
 
 		local registerSpeed = Economy.GetEquipmentTier("Register", profile.equipment.Register).speed
+		local servingOrder = orders.GetAcceptedQueue(player)[1]
+		local tableNumber = servingOrder and world.GetTableNumber(player, servingOrder.seatIndex)
+		setActivity(player, staffId, employee, candidate, tableNumber and `Serving Table {tableNumber}` or "Waiting for Task")
 		if world.StaffServePulse then
 			world.StaffServePulse(player, staffId, candidate)
 		end
