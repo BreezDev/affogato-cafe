@@ -126,8 +126,7 @@ local function work(player: Player, staffId: string, employee, candidate)
 
 	if candidate.role == "Cleaner" or candidate.role == "Dishwasher" then
 		if not profile.settings.autoClean then setActivity(player, staffId, employee, candidate, "Waiting for Task") return end
-		local dirtyTable = world.PeekDirtyTable and world.PeekDirtyTable(player)
-		setActivity(player, staffId, employee, candidate, dirtyTable and (candidate.role == "Cleaner" and `Cleaning Table {dirtyTable}` or "Washing Dishes") or "Waiting for Task")
+		setActivity(player, staffId, employee, candidate, candidate.role == "Cleaner" and "Cleaning Table" or "Washing Dishes")
 		if world.CleanAnyDish and world.CleanAnyDish(player) then
 			if world.StaffCarryProp then world.StaffCarryProp(player, staffId, candidate.role == "Cleaner" and "Broom" or "Cup", 2.5) end
 			if world.StaffChatBubble and math.random() < 0.35 then

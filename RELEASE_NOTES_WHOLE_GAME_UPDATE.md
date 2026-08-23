@@ -18,14 +18,4 @@ All rewards, hires, training, purchases, placement, upgrades, transit, claims, c
 - Roblox Studio was not available in this environment, so live avatar pathfinding, device safe-area layout, sounds, prompts, and replication require Studio verification.
 - Music IDs intentionally remain `0`; publish only audio the experience has rights to use.
 - Procedural NPC movement uses `Humanoid:MoveTo`; complex player-created furniture layouts may still require future PathfindingService waypoint routing.
-- The phone is a polished screen-space interface rather than a held 3D Tool; this keeps it mobile-safe and avoids adding a new gameplay system during the visual pass.
-
-## Visual and game-feel follow-up
-- Replaced the visible side-button wall with a single phone launcher and a rounded app grid with contextual red badges.
-- Added illustrated inventory cards with generated 3D ingredient previews, freshness color, and a prominent low-stock treatment.
-- Added physical two-sided table-number cards and made work tickets use the corresponding table number.
-- Dirty tables now accumulate plates, cups, a discarded napkin, crumbs, occasional spills, and an overhead cleaning cue; all mess props clear together.
-- VIPs, influencers, critics, and celebrities now use distinct badges, restrained particles, bonus copy, and signature props.
-- Expansion milestones now add recognizable dining, bakery, patio, stairs, and upstairs-lounge architecture.
-- Equipment has physical tier nameplates and tier-colored trim; the delivery area now has a marked pickup pad, sign, branded boxes, and a visible courier.
-- The event HUD is now a two-line illustrated banner with an icon, readable bonus description, and `M:SS` timer.
+- The existing compact navigation remains available alongside management modals; a fully skinned handheld 3D phone shell is a future art/UI pass rather than a prerequisite for the functional app surfaces.

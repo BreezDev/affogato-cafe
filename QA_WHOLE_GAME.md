@@ -23,11 +23,3 @@
 
 ## Static checks performed outside Studio
 See the implementation commit's test list. Static checks cannot validate Roblox physics, audio permissions, DataStore budgets, avatar creation, or device rendering.
-
-## Visual acceptance pass
-20. Walk around every table at camera distances of 5–25 studs. Confirm the two-sided number card is readable and its number matches the work ticket.
-21. Generate several dirty tables. Confirm cups, napkins, crumbs, optional spills, and the dirty cue do not float or clip, then clean them manually and with staff.
-22. Spawn VIP, Influencer, Food Critic, and Celebrity customers. Confirm badges/props are distinct and particles remain subtle at maximum customer count.
-23. Open the phone at all device emulations. Confirm the launcher badge and app badges are legible and no app tile is clipped.
-24. Inspect expansion levels 1–6 from street, dining room, and roof. Confirm each unlocked wing has collision-safe access and does not intersect existing shell geometry.
-25. Inspect all equipment at levels 1, 2, 5, and 8. Confirm physical nameplates face the player and the PRO label appears at level 5.

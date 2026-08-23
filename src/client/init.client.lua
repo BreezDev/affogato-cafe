@@ -951,10 +951,7 @@ local function openDaily()
 			`Day {day}`,
 			claimed and `✓ ${reward} reward collected` or claimable and `${reward} ready` or `Upcoming: ${reward}`,
 			claimable and "CLAIM" or nil,
-			claimable and function()
-				hideModal(false)
-				actionRemote:InvokeServer("ClaimDaily")
-			end or nil
+			claimable and function() actionRemote:InvokeServer("ClaimDaily") end or nil
 		)
 	end
 end
@@ -2827,14 +2824,6 @@ end
 local function renderState(state)
 	latestState = state
 	interactionLevel = state.interactionLevel or 0
-	local attention = state.dailyClaimable == true or state.event ~= nil
-	for _, challenge in state.challenges or {} do
-		if not challenge.claimed and challenge.progress >= challenge.target then attention = true break end
-	end
-	for _, item in state.inventory or {} do
-		if item.amount <= 5 then attention = true break end
-	end
-	phoneBadge.Visible = attention
 	local musicKey = `{state.settings and state.settings.music ~= false}:{state.event and state.event.id or "Cafe"}`
 	if musicKey ~= lastMusicKey then
 		lastMusicKey = musicKey

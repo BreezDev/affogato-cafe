@@ -3954,13 +3954,7 @@ function WorldService.UpdateStaffStatus(player: Player, staffId: string, candida
 	model:SetAttribute("ActivityTarget", target or "")
 	local gui = model.PrimaryPart:FindFirstChildOfClass("BillboardGui")
 	local label = gui and gui:FindFirstChildOfClass("TextLabel")
-	if label then
-		local gui = label.Parent
-		if gui and gui:IsA("BillboardGui") then gui.Size = UDim2.fromOffset(210, 72) end
-		label.BackgroundTransparency = 0.12
-		label.TextColor3 = taskName == "On Break" and Color3.fromRGB(145, 120, 110) or COCOA
-		label.Text = `{string.upper(candidate.name)}\n{candidate.role} • Lv. {level + 1}\n{taskName}{target and ` • {target}` or ""}`
-	end
+	if label then label.Text = `{string.upper(candidate.name)}\n{candidate.role} • Lv. {level + 1}\n{taskName}{target and ` • {target}` or ""}` end
 end
 
 function WorldService.RemoveStaff(player: Player, staffId: string)
@@ -4090,11 +4084,6 @@ function WorldService.RefreshEquipment(player: Player, profile)
 		local pos = positions[id]
 		if pos then
 			local accent = tier >= 8 and GOLD or tier >= 5 and BLUSH or SAGE
-			local labelPart = part(visuals, `{id}_Nameplate`, worldCF(player, pos.X, pos.Y + 1.35, pos.Z + 1.55), Vector3.new(5.4, 1.15, 0.14), COCOA, Enum.Material.Metal)
-			labelPart.CanCollide = false
-			local equipmentName = Economy.Equipment[id] and Economy.Equipment[id].name or id
-			local tierName = tier >= 5 and `PRO {string.upper(equipmentName)}` or string.upper(equipmentName)
-			surfaceText(labelPart, `{tierName}  •  LV. {tier}`, Enum.NormalId.Front, accent)
 			local rail = part(visuals, `{id}_Accent`, worldCF(player, pos.X, pos.Y, pos.Z), Vector3.new(5.0, 0.16, 0.16), accent, tier >= 8 and Enum.Material.Neon or Enum.Material.Metal)
 			rail.CanCollide = false
 			for index = 1, math.min(6, math.max(0, tier - 3)) do
