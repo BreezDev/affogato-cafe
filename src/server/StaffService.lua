@@ -15,6 +15,21 @@ local world
 
 local lastWork: { [Player]: { [string]: number } } = {}
 local visibleStaff: { [Player]: { [string]: boolean } } = {}
+local activities: { [Player]: { [string]: any } } = {}
+
+local function setActivity(player: Player, staffId: string, employee, candidate, taskName: string, target: string?)
+	activities[player] = activities[player] or {}
+	local state = { task = taskName, target = target, energy = 100 }
+	local profile = profiles.Get(player)
+	local meta = profile and profile.features and profile.features.staffMeta and profile.features.staffMeta[staffId]
+	state.energy = meta and math.floor(meta.energy or 100) or 100
+	activities[player][staffId] = state
+	if world.UpdateStaffStatus then world.UpdateStaffStatus(player, staffId, candidate, employee.training, taskName, target) end
+end
+
+function StaffService.GetActivities(player: Player)
+	return activities[player] or {}
+end
 
 local function neededRecipe(player: Player, role: string): string?
 	local order = orders.GetAcceptedQueue(player)[1]
@@ -71,7 +86,7 @@ local function work(player: Player, staffId: string, employee, candidate)
 		and profile.features.staffMeta
 		and profile.features.staffMeta[staffId]
 	if staffMeta then
-		if staffMeta.onBreak or staffMeta.onShift == false then return end
+		if staffMeta.onBreak or staffMeta.onShift == false then setActivity(player, staffId, employee, candidate, "On Break") return end
 		local period = workspace:GetAttribute("AffogatoPeriod") or "Morning"
 		local schedule = staffMeta.schedule or "All Day"
 		if schedule ~= "All Day" and schedule ~= period then return end
@@ -97,7 +112,9 @@ local function work(player: Player, staffId: string, employee, candidate)
 	end
 
 	if candidate.role == "Host" then
+		if profile.settings.autoTakeOrders == "Off" then setActivity(player, staffId, employee, candidate, "Waiting for Task") return end
 		if #orders.GetAcceptedQueue(player) == 0 then
+			setActivity(player, staffId, employee, candidate, "Walking to Customer")
 			if world.StaffTakeOrderPulse then world.StaffTakeOrderPulse(player, staffId, candidate) end
 			local success = orders.AcceptNext(player)
 			if success and world.StaffChatBubble then
@@ -108,6 +125,9 @@ local function work(player: Player, staffId: string, employee, candidate)
 	end
 
 	if candidate.role == "Cleaner" or candidate.role == "Dishwasher" then
+		if not profile.settings.autoClean then setActivity(player, staffId, employee, candidate, "Waiting for Task") return end
+		local dirtyTable = world.PeekDirtyTable and world.PeekDirtyTable(player)
+		setActivity(player, staffId, employee, candidate, dirtyTable and (candidate.role == "Cleaner" and `Cleaning Table {dirtyTable}` or "Washing Dishes") or "Waiting for Task")
 		if world.CleanAnyDish and world.CleanAnyDish(player) then
 			if world.StaffCarryProp then world.StaffCarryProp(player, staffId, candidate.role == "Cleaner" and "Broom" or "Cup", 2.5) end
 			if world.StaffChatBubble and math.random() < 0.35 then
@@ -118,6 +138,7 @@ local function work(player: Player, staffId: string, employee, candidate)
 	end
 
 	if candidate.role == "StockClerk" then
+		setActivity(player, staffId, employee, candidate, "Restocking")
 		if world.StaffCarryProp then world.StaffCarryProp(player, staffId, "Box", 2.5) end
 		if world.StaffChatBubble and math.random() < 0.25 then
 			world.StaffChatBubble(player, staffId, "Stocked!")
@@ -126,6 +147,7 @@ local function work(player: Player, staffId: string, employee, candidate)
 	end
 
 	if candidate.role == "Cashier" or candidate.role == "Manager" then
+		setActivity(player, staffId, employee, candidate, "Working at Register")
 		local profile = profiles.Get(player)
 		if not profile then return end
 		if #orders.GetAcceptedQueue(player) == 0 and candidate.role == "Manager" then
@@ -145,6 +167,7 @@ local function work(player: Player, staffId: string, employee, candidate)
 	end
 
 	if candidate.role == "DeliveryDriver" or candidate.role == "Security" or candidate.role == "SocialMedia" then
+		setActivity(player, staffId, employee, candidate, candidate.role == "DeliveryDriver" and "Checking Deliveries" or candidate.role == "Security" and "Watching Entrance" or "Creating Café Post")
 		if world.StaffChatBubble and math.random() < 0.18 then
 			local line = candidate.role == "DeliveryDriver" and "Delivery run!"
 				or candidate.role == "Security" and "All good here."
@@ -155,10 +178,12 @@ local function work(player: Player, staffId: string, employee, candidate)
 	end
 
 	if candidate.role == "Server" then
+		if not profile.settings.autoServe then setActivity(player, staffId, employee, candidate, "Waiting for Task") return end
 		local profile = profiles.Get(player)
 		if not profile then return end
 
-		if #orders.GetAcceptedQueue(player) == 0 then
+		if #orders.GetAcceptedQueue(player) == 0 and profile.settings.autoTakeOrders == "Hosts + Servers" then
+			setActivity(player, staffId, employee, candidate, "Taking Order")
 			if world.StaffTakeOrderPulse then
 				world.StaffTakeOrderPulse(player, staffId, candidate)
 				task.wait(0.45)
@@ -167,6 +192,9 @@ local function work(player: Player, staffId: string, employee, candidate)
 		end
 
 		local registerSpeed = Economy.GetEquipmentTier("Register", profile.equipment.Register).speed
+		local servingOrder = orders.GetAcceptedQueue(player)[1]
+		local tableNumber = servingOrder and world.GetTableNumber(player, servingOrder.seatIndex)
+		setActivity(player, staffId, employee, candidate, tableNumber and `Serving Table {tableNumber}` or "Waiting for Task")
 		if world.StaffServePulse then
 			world.StaffServePulse(player, staffId, candidate)
 		end
@@ -182,7 +210,8 @@ local function work(player: Player, staffId: string, employee, candidate)
 	end
 
 	local recipeId = neededRecipe(player, candidate.role)
-	if not recipeId then return end
+	if not recipeId then setActivity(player, staffId, employee, candidate, "Waiting for Task") return end
+	setActivity(player, staffId, employee, candidate, candidate.role == "Baker" and `Baking {Recipes.ById[recipeId].displayName}` or `Brewing {Recipes.ById[recipeId].displayName}`)
 
 	local success, _, ingredientQuality = economy.ConsumeRecipe(player, recipeId)
 	if not success then return end
@@ -213,6 +242,7 @@ function StaffService.Start(profileService, economyService, preparationService, 
 
 	Players.PlayerRemoving:Connect(function(player)
 		lastWork[player] = nil
+		activities[player] = nil
 		if visibleStaff[player] then
 			for staffId in visibleStaff[player] do
 				world.RemoveStaff(player, staffId)

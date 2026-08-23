@@ -30,16 +30,23 @@ function ProgressionService.OnLoad(player: Player): string?
 		profile.challengeDay = today
 		profile.dailyChallenges = newChallenges(today)
 	end
-	if profile.lastLoginDay == today then return nil end
+	if profile.lastDailyClaimDay == today then return nil end
+	return "Your Daily Reward is ready to claim in the phone!"
+end
 
-	local gap = today - profile.lastLoginDay
-	profile.loginStreak = gap <= 2 and math.min(profile.loginStreak + 1, 7) or 1
+function ProgressionService.ClaimDaily(player: Player): (boolean, string)
+	local profile = profiles.Get(player)
+	if not profile then return false, "Profile unavailable." end
+	local today = utcDay()
+	if profile.lastDailyClaimDay == today then return false, "Today's reward was already claimed." end
+	local gap = today - (profile.lastDailyClaimDay or 0)
+	profile.loginStreak = gap <= 2 and math.min((profile.loginStreak or 0) + 1, 7) or 1
 	profile.lastLoginDay = today
-
+	profile.lastDailyClaimDay = today
 	local cashReward = 50 + profile.loginStreak * 25
 	profile.cash += cashReward
 	ProgressionService.Changed:Fire(player)
-	return `Daily reward Day {profile.loginStreak}: +${cashReward}!`
+	return true, `Daily reward claimed: ${cashReward} (Day {profile.loginStreak})!`
 end
 
 function ProgressionService.Record(player: Player, kind: string, amount: number)

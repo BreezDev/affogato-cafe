@@ -88,6 +88,7 @@ local function serializeState(player: Player)
 			personality = order.personality,
 			state = order.state,
 			seatIndex = order.seatIndex,
+			tableNumber = WorldService.GetTableNumber(player, order.seatIndex),
 		})
 	end
 
@@ -126,8 +127,13 @@ local function serializeState(player: Player)
 	end
 
 	local staff = {}
+	local staffActivities = StaffService.GetActivities(player)
+	local staffCount = 0
+	for _ in profile.staff do staffCount += 1 end
+	local staffSlots = Config.BaseStaffSlots + (profile.purchasedGamepasses.ExtraEmployeeSlot and 1 or 0)
 	for id, candidate in Economy.Staff do
 		local hired = profile.staff[id]
+		local activity = staffActivities[id]
 		table.insert(staff, {
 			id = id,
 			name = candidate.name,
@@ -136,7 +142,9 @@ local function serializeState(player: Player)
 			hireCost = candidate.hireCost,
 			hired = hired ~= nil,
 			training = hired and hired.training or 0,
-			trainingCost = hired and Economy.GetTrainingCost(hired.training),
+			trainingCost = hired and hired.training < math.clamp(1 + math.floor((profile.level - 1) / 5), 1, 10) and Economy.GetTrainingCost(hired.training) or nil,
+			activity = activity and activity.task or (hired and "Waiting for Task" or nil),
+			energy = activity and activity.energy or 100,
 		})
 	end
 
@@ -223,6 +231,8 @@ local function serializeState(player: Player)
 		inventory = inventory,
 		equipment = equipment,
 		staff = staff,
+		staffCount = staffCount,
+		staffSlots = staffSlots,
 		upgrades = upgrades,
 		deliveries = deliveries,
 		interactionLevel = profile.playerUpgrades.Interaction,
@@ -244,6 +254,7 @@ local function serializeState(player: Player)
 		},
 		challenges = challenges,
 		loginStreak = profile.loginStreak,
+		dailyClaimable = profile.lastDailyClaimDay ~= math.floor(os.time() / 86400),
 		settings = profile.settings,
 		menu = profile.menu,
 		event = activeEvent and {
@@ -624,12 +635,14 @@ actionRemote.OnServerInvoke = function(player: Player, action: string, payload: 
 		success, message = BuildService.Expand(player)
 	elseif action == "ClaimChallenge" then
 		success, message = ProgressionService.Claim(player, tostring(payload))
+	elseif action == "ClaimDaily" then
+		success, message = ProgressionService.ClaimDaily(player)
 	elseif action == "UpdateSetting" and type(payload) == "table" then
 		local profile = ProfileService.Get(player)
-		if profile
-			and profile.settings[payload.key] ~= nil
-			and type(payload.value) == "boolean"
-		then
+		local validOrderMode = payload.key == "autoTakeOrders"
+			and table.find({ "Off", "Hosts Only", "Hosts + Servers" }, payload.value) ~= nil
+		local validBoolean = profile and type(profile.settings[payload.key]) == "boolean" and type(payload.value) == "boolean"
+		if profile and profile.settings[payload.key] ~= nil and (validOrderMode or validBoolean) then
 			profile.settings[payload.key] = payload.value
 			success, message = true, "Setting updated."
 		end

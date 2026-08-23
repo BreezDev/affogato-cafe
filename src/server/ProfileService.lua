@@ -28,6 +28,7 @@ export type Profile = {
 	dailyChallenges: { any },
 	lastLoginDay: number,
 	loginStreak: number,
+	lastDailyClaimDay: number,
 	menu: { string },
 	settings: { [string]: any },
 	purchasedGamepasses: { [string]: boolean },
@@ -112,9 +113,9 @@ local function copyDefault(): Profile
 		playerUpgrades = { Movement = 0, Carry = 0, Interaction = 0 }, staff = {}, pendingDeliveries = {},
 		reputation = 1, reputationSamples = 0, lastServiceScore = 0,
 		furnitureOwned = { CozyTable = 2, WoodChair = 4 }, furniturePlacements = {}, expansion = 1,
-		challengeDay = 0, dailyChallenges = {}, lastLoginDay = 0, loginStreak = 0,
+		challengeDay = 0, dailyChallenges = {}, lastLoginDay = 0, loginStreak = 0, lastDailyClaimDay = 0,
 		menu = { "Espresso", "Latte", "ClassicAffogato", "Cookie", "Croissant" },
-		settings = { music = true, sound = true, reducedMotion = false }, purchasedGamepasses = {}, redeemedCodes = {}, earningsBoostEndsAt = 0,
+		settings = { music = true, sound = true, reducedMotion = false, autoTakeOrders = "Hosts + Servers", autoServe = true, autoClean = true, autoUnpackDelivery = false }, purchasedGamepasses = {}, redeemedCodes = {}, earningsBoostEndsAt = 0,
 		legacyStars = 0, lifetimeCash = 0,
 		features = {
 			version = 1,
@@ -316,10 +317,11 @@ function ProfileService.Load(player: Player): Profile
 
 		profile.lastLoginDay = math.floor(tonumber(saved.lastLoginDay) or 0)
 		profile.loginStreak = math.clamp(math.floor(tonumber(saved.loginStreak) or 0), 0, 7)
+		profile.lastDailyClaimDay = math.floor(tonumber(saved.lastDailyClaimDay) or 0)
 		if type(saved.menu) == "table" then profile.menu = saved.menu end
 		if type(saved.settings) == "table" then
-			for keyName in profile.settings do
-				if type(saved.settings[keyName]) == "boolean" then profile.settings[keyName] = saved.settings[keyName] end
+			for keyName, defaultValue in profile.settings do
+				if type(saved.settings[keyName]) == type(defaultValue) then profile.settings[keyName] = saved.settings[keyName] end
 			end
 		end
 		if type(saved.purchasedGamepasses) == "table" then
