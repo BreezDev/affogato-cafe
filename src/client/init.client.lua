@@ -23,6 +23,39 @@ local Meta = require(shared.Meta)
 local RemoteNames = require(shared.Remotes)
 local SoundConfig = require(shared.SoundConfig)
 
+-- One owned music channel prevents overlapping tracks. Zero IDs are intentional
+-- placeholders and are skipped until the experience owner supplies licensed audio.
+local musicSound = Instance.new("Sound")
+musicSound.Name = "AffogatoMusic"
+musicSound.Looped = false
+musicSound.Volume = 0
+musicSound.Parent = SoundService
+local musicSerial = 0
+
+local function startMusicPlaylist(playlistName: string, enabled: boolean)
+	musicSerial += 1
+	local serial = musicSerial
+	if not enabled then musicSound:Stop() musicSound.Volume = 0 return end
+	local playlist = SoundConfig.Playlists[playlistName] or SoundConfig.Playlists.Cafe
+	task.spawn(function()
+		local index = 1
+		while serial == musicSerial do
+			local key = playlist[index]
+			local assetId = SoundConfig.MusicCatalog[key] or 0
+			index = index % #playlist + 1
+			if assetId > 0 then
+				musicSound.SoundId = `rbxassetid://{assetId}`
+				musicSound.Volume = 0
+				musicSound:Play()
+				TweenService:Create(musicSound, TweenInfo.new(1.5), { Volume = 0.24 }):Play()
+				musicSound.Ended:Wait()
+			else
+				task.wait(2)
+			end
+		end
+	end)
+end
+
 local remotes = ReplicatedStorage:WaitForChild(RemoteNames.Folder)
 local stateRemote = remotes:WaitForChild(RemoteNames.State) :: RemoteEvent
 local actionRemote = remotes:WaitForChild(RemoteNames.Action) :: RemoteFunction
@@ -351,20 +384,28 @@ local lifeBtn = navButton(leftNav, "🌆", "CITY")
 
 local orderCard = card(gui, "OrderCard", UDim2.fromOffset(300, 185), UDim2.new(1, -420, 0, 105))
 orderCard.Visible = false
-local orderHeader = textLabel(orderCard, "♡ CURRENT ORDER", UDim2.new(1, -24, 0, 28), UDim2.fromOffset(14, 12), 15, true)
+local orderHeader = textLabel(orderCard, "♡ WORK HUD", UDim2.new(1, -24, 0, 24), UDim2.fromOffset(14, 8), 15, true)
 orderHeader.TextColor3 = COLORS.PinkDark
 
-local orderBody = textLabel(orderCard, "Waiting for customers…", UDim2.new(1, -28, 1, -50), UDim2.fromOffset(14, 42), 16, false)
+local orderBody = textLabel(orderCard, "Waiting for customers…", UDim2.new(1, -28, 1, -70), UDim2.fromOffset(14, 62), 14, false)
 orderBody.TextYAlignment = Enum.TextYAlignment.Top
 orderBody.RichText = true
 
 local orderCollapsed = false
+local workTab = "Orders"
+local ordersTab = button(orderCard, "ORDERS", UDim2.fromOffset(92, 24), UDim2.fromOffset(12, 34), COLORS.Pink)
+local staffTab = button(orderCard, "STAFF", UDim2.fromOffset(92, 24), UDim2.fromOffset(110, 34), COLORS.Cream2)
+ordersTab.TextSize, staffTab.TextSize = 12, 12
+ordersTab.Activated:Connect(function() workTab = "Orders" end)
+staffTab.Activated:Connect(function() workTab = "Staff" end)
 local orderToggle = button(orderCard, "—", UDim2.fromOffset(32, 26), UDim2.new(1, -40, 0, 8), COLORS.Cream2)
 orderToggle.TextSize = 15
 orderToggle.ZIndex = 18
 orderToggle.Activated:Connect(function()
 	orderCollapsed = not orderCollapsed
 	orderBody.Visible = not orderCollapsed
+	ordersTab.Visible = not orderCollapsed
+	staffTab.Visible = not orderCollapsed
 	orderCard.Size = orderCollapsed and UDim2.fromOffset(300, 48) or UDim2.fromOffset(300, 185)
 	orderHeader.Text = orderCollapsed and "♡ ORDER" or "♡ CURRENT ORDER"
 	orderToggle.Text = orderCollapsed and "+" or "—"
@@ -880,13 +921,14 @@ local function openDaily()
 	local scroll = scrollingList()
 	for day = 1, 7 do
 		local reward = 50 + day * 25
-		local claimed = day <= latestState.loginStreak
+		local claimed = day < latestState.loginStreak or (day == latestState.loginStreak and not latestState.dailyClaimable)
+		local claimable = latestState.dailyClaimable and day == math.min(7, latestState.loginStreak + 1)
 		addListRow(
 			scroll,
 			`Day {day}`,
-			claimed and `✓ ${reward} reward collected` or `Next reward: ${reward}`,
-			nil,
-			nil
+			claimed and `✓ ${reward} reward collected` or claimable and `${reward} ready` or `Upcoming: ${reward}`,
+			claimable and "CLAIM" or nil,
+			claimable and function() actionRemote:InvokeServer("ClaimDaily") end or nil
 		)
 	end
 end
@@ -1076,7 +1118,7 @@ end
 
 local function openStaff()
 	if not latestState then return end
-	showModal("Staff", "Hire and train employees to automate café work.")
+	showModal("Staff", `{latestState.staffCount or 0} / {latestState.staffSlots or 3} Staff Slots • Hire, train, and manage café automation.`)
 
 	local scroll = scrollingList()
 	for _, row in latestState.staff do
@@ -1240,15 +1282,23 @@ local function openSettings()
 		end
 	)
 	for key, value in latestState.settings do
+		local isOrderMode = key == "autoTakeOrders"
+		local displayValue = isOrderMode and tostring(value) or (value and "Enabled" or "Disabled")
 		addListRow(
 			scroll,
 			key:gsub("^%l", string.upper),
-			value and "Enabled" or "Disabled",
-			value and "ON" or "OFF",
+			displayValue,
+			isOrderMode and "NEXT" or (value and "ON" or "OFF"),
 			function()
+				local nextValue: any = not value
+				if isOrderMode then
+					local modes = { "Off", "Hosts Only", "Hosts + Servers" }
+					local current = table.find(modes, tostring(value)) or 1
+					nextValue = modes[current % #modes + 1]
+				end
 				actionRemote:InvokeServer("UpdateSetting", {
 					key = key,
-					value = not value,
+					value = nextValue,
 				})
 			end
 		)
@@ -1850,7 +1900,7 @@ end
 
 local function openStation(station: string)
 	if not latestState then return end
-	showModal(`${station} Station`, "Choose what you want to prepare.")
+	showModal(`{station} Station`, "Choose what you want to prepare.")
 
 	local scroll = scrollingList()
 	for _, recipe in Recipes.List do
@@ -1963,7 +2013,7 @@ local function openLifeOverview()
 	addListRow(
 		scroll,
 		`🎂 Private Events  •  {f.privateEvents.completed or 0} hosted`,
-		f.privateEvents.active and `${f.privateEvents.active.name} • {f.privateEvents.active.guests} guests` or "Birthdays, date nights, creator meetups, and office parties.",
+		f.privateEvents.active and `{f.privateEvents.active.name} • {f.privateEvents.active.guests} guests` or "Birthdays, date nights, creator meetups, and office parties.",
 		f.privateEvents.active and "FINISH" or "BOOK",
 		function()
 			lifeAction(f.privateEvents.active and "Life/CompletePrivateEvent" or "Life/BookPrivateEvent")
@@ -1973,7 +2023,7 @@ local function openLifeOverview()
 	addListRow(
 		scroll,
 		`🍽 Catering  •  {f.catering.completed or 0} jobs`,
-		f.catering.active and `${f.catering.active.name} • ${f.catering.active.reward}` or "Weddings, hotels, offices, festivals, and fundraisers.",
+		f.catering.active and `{f.catering.active.name} • ${f.catering.active.reward}` or "Weddings, hotels, offices, festivals, and fundraisers.",
 		f.catering.active and "COMPLETE" or "BOOK JOB",
 		function()
 			lifeAction(f.catering.active and "Life/CompleteCatering" or "Life/StartCatering")
@@ -2016,7 +2066,7 @@ local function openExpansionLife()
 	for _, station in f.stations or {} do
 		addListRow(
 			scroll,
-			`${station.icon} ${station.name}`,
+			`{station.icon} {station.name}`,
 			station.owned and "Installed in your café." or `Unlock Lv.{station.unlock}  •  ${station.cost}`,
 			station.owned and nil or "BUILD",
 			station.owned and nil or function() lifeAction("Life/BuyStation", station.id) end
@@ -2030,7 +2080,7 @@ local function openBusinessLife()
 	showModal("Business Studio", "Run the café like a real business — reviews, pricing, suppliers, analytics, ads, and branding.")
 
 	local scroll = scrollingList()
-	addListRow(scroll, `⭐ Reviews  •  {string.format("%.2f", f.reviews.average or 5)} / 5`, `${f.reviews.total or 0} reviews  •  {f.regularCount or 0} regulars`, nil, nil)
+	addListRow(scroll, `⭐ Reviews  •  {string.format("%.2f", f.reviews.average or 5)} / 5`, `{f.reviews.total or 0} reviews  •  {f.regularCount or 0} regulars`, nil, nil)
 
 	local report = f.dailyReport or {}
 	addListRow(scroll, "📊 Today", `Revenue ${report.revenue or 0}  •  {report.orders or 0} orders  •  {report.customers or 0} guests`, "CLOSE DAY", function() lifeAction("Life/CloseDay") end)
@@ -2038,7 +2088,7 @@ local function openBusinessLife()
 	for _, investment in f.investments or {} do
 		addListRow(
 			scroll,
-			`📈 ${investment.name}  •  Lv.{investment.level}`,
+			`📈 {investment.name}  •  Lv.{investment.level}`,
 			investment.description,
 			`${investment.cost}`,
 			function() lifeAction("Life/Invest", investment.id) end
@@ -2052,7 +2102,7 @@ local function openBusinessLife()
 	addListRow(scroll, `🎁 Packaging  •  {f.packaging}`, "Upgrade cups, boxes, bags, ribbons, and branded takeout packaging.", "UPGRADE", function() lifeAction("Life/UpgradePackaging") end)
 
 	for supplierId, rep in f.supplierReputation or {} do
-		addListRow(scroll, `🚚 ${supplierId} Supplier  •  Relationship {rep}`, "Build loyalty for better ingredient sourcing.", "IMPROVE", function() lifeAction("Life/UpgradeSupplier", supplierId) end)
+		addListRow(scroll, `🚚 {supplierId} Supplier  •  Relationship {rep}`, "Build loyalty for better ingredient sourcing.", "IMPROVE", function() lifeAction("Life/UpgradeSupplier", supplierId) end)
 	end
 end
 
@@ -2068,15 +2118,15 @@ local function openStaffLife()
 			local m = meta[row.id] or {}
 			addListRow(
 				scroll,
-				`👤 ${row.name}  •  ${row.role}`,
-				`${m.rarity or "Common"} • ${m.trait or "Reliable"} • Lv.{m.level or 1} • Energy {m.energy or 100}% • ${m.schedule or "All Day"} • ${m.uniform or "Blush"}`,
+				`👤 {row.name}  •  {row.role}`,
+				`{m.rarity or "Common"} • {m.trait or "Reliable"} • Lv.{m.level or 1} • Energy {m.energy or 100}% • {m.schedule or "All Day"} • {m.uniform or "Blush"}`,
 				"BREAK",
 				function() lifeAction("Life/StaffBreak", row.id) end
 			)
 			addListRow(
 				scroll,
-				`🕒 ${row.name}'s shift`,
-				`Current: ${m.schedule or "All Day"}`,
+				`🕒 {row.name}'s shift`,
+				`Current: {m.schedule or "All Day"}`,
 				"NEXT SHIFT",
 				function()
 					local shifts = { "Morning", "Afternoon", "Evening", "Night", "All Day" }
@@ -2087,8 +2137,8 @@ local function openStaffLife()
 			)
 			addListRow(
 				scroll,
-				`🎀 ${row.name}'s uniform`,
-				`Current: ${m.uniform or "Blush"}`,
+				`🎀 {row.name}'s uniform`,
+				`Current: {m.uniform or "Blush"}`,
 				"CHANGE",
 				function()
 					local colors = { "Blush", "Sage", "Cream", "Cocoa", "Lavender", "Gold" }
@@ -2115,7 +2165,7 @@ local function openCollectionLife()
 	for _, pet in f.pets or {} do
 		addListRow(
 			scroll,
-			`${pet.icon} ${pet.name}`,
+			`{pet.icon} {pet.name}`,
 			pet.equipped and "Following you around the café ♡" or pet.owned and "Owned" or `Permanent café companion • ${pet.cost}`,
 			pet.equipped and nil or (pet.owned and "EQUIP" or "ADOPT"),
 			pet.equipped and nil or function() lifeAction("Life/BuyPet", pet.id) end
@@ -2125,8 +2175,8 @@ local function openCollectionLife()
 	for _, titleRow in f.titles or {} do
 		addListRow(
 			scroll,
-			`🏅 ${titleRow.name}`,
-			`Unlocked at ${titleRow.requirement} completed orders`,
+			`🏅 {titleRow.name}`,
+			`Unlocked at {titleRow.requirement} completed orders`,
 			f.title == titleRow.id and nil or "EQUIP",
 			f.title == titleRow.id and nil or function() lifeAction("Life/EquipTitle", titleRow.id) end
 		)
@@ -2143,8 +2193,8 @@ local function openCollectionLife()
 	sectionLabel(scroll, "PET STYLE", COLORS.Green)
 	addListRow(
 		scroll,
-		`🎀 ${f.petCustomization and f.petCustomization.outfit or "Ribbon"} outfit`,
-		`Bed: ${f.petCustomization and f.petCustomization.bed or "Blush"} • Toy: ${f.petCustomization and f.petCustomization.toy or "Ball"}`,
+		`🎀 {f.petCustomization and f.petCustomization.outfit or "Ribbon"} outfit`,
+		`Bed: {f.petCustomization and f.petCustomization.bed or "Blush"} • Toy: {f.petCustomization and f.petCustomization.toy or "Ball"}`,
 		"STYLE",
 		function()
 			lifeAction("Life/CustomizePet", { outfit = "Flower Bow", bed = "Sage Cloud", toy = "Macaron Toy" })
@@ -2155,8 +2205,8 @@ local function openCollectionLife()
 	for _, listing in f.communityMarket or {} do
 		addListRow(
 			scroll,
-			`🛍 ${listing.itemId}`,
-			`Seller: ${listing.seller} • ${listing.price}`,
+			`🛍 {listing.itemId}`,
+			`Seller: {listing.seller} • ${listing.price}`,
 			"BUY",
 			function() lifeAction("Life/MarketBuy", listing.id) end
 		)
@@ -2180,28 +2230,28 @@ local function openSocialLife()
 	for _, cafeRow in latestState.socialCafes or {} do
 		addListRow(
 			scroll,
-			`☕ ${cafeRow.name}  •  Lv.${cafeRow.level}`,
-			`★ ${string.format("%.2f", cafeRow.reputation)}  •  ${cafeRow.orders} orders`,
+			`☕ {cafeRow.name}  •  Lv.{cafeRow.level}`,
+			`★ {string.format("%.2f", cafeRow.reputation)}  •  {cafeRow.orders} orders`,
 			"VISIT",
 			function() lifeAction("Life/VisitCafe", cafeRow.userId) end
 		)
 		addListRow(
 			scroll,
-			`♡ Like ${cafeRow.name}`,
+			`♡ Like {cafeRow.name}`,
 			"Support another café owner.",
 			"LIKE",
 			function() lifeAction("Life/LikeCafe", cafeRow.userId) end
 		)
 		addListRow(
 			scroll,
-			`⭐ Rate ${cafeRow.name}`,
+			`⭐ Rate {cafeRow.name}`,
 			"Leave a 5-star décor rating after your visit.",
 			"5 STARS",
 			function() lifeAction("Life/RateCafe", { userId = cafeRow.userId, stars = 5 }) end
 		)
 		addListRow(
 			scroll,
-			`📖 Guestbook • ${cafeRow.name}`,
+			`📖 Guestbook • {cafeRow.name}`,
 			"Leave a cute preset compliment.",
 			"SIGN",
 			function() lifeAction("Life/Guestbook", { userId = cafeRow.userId, message = "Absolutely adorable café! ♡" }) end
@@ -2210,7 +2260,7 @@ local function openSocialLife()
 
 	sectionLabel(scroll, "DISTRICT TRANSIT", COLORS.Green)
 	for _, district in (f.catalog and f.catalog.districts) or {} do
-		addListRow(scroll, `🚋 ${district}`, "Ride the city transit network.", "GO", function()
+		addListRow(scroll, `🚋 {district}`, "Ride the city transit network.", "GO", function()
 			lifeAction("Life/Transit", district)
 		end)
 	end
@@ -2222,11 +2272,11 @@ local function openEmpireLife()
 	showModal("Forever Café", "Prestige, franchises, investments, city milestones, and progression designed to keep expanding.")
 
 	local scroll = scrollingList()
-	addListRow(scroll, `✨ Prestige ${f.prestige or 0}`, "Reopen stronger while keeping your long-term café legacy.", "PRESTIGE", function() lifeAction("Life/Prestige") end)
+	addListRow(scroll, `✨ Prestige {f.prestige or 0}`, "Reopen stronger while keeping your long-term café legacy.", "PRESTIGE", function() lifeAction("Life/Prestige") end)
 	for _, franchise in f.franchises or {} do
 		addListRow(
 			scroll,
-			`${franchise.icon} ${franchise.name}`,
+			`{franchise.icon} {franchise.name}`,
 			franchise.owned and "Owned • contributes managed income" or "Expand your brand into a new themed location.",
 			franchise.owned and nil or `${franchise.cost}`,
 			franchise.owned and nil or function() lifeAction("Life/BuyFranchise", franchise.id) end
@@ -2236,7 +2286,7 @@ local function openEmpireLife()
 	for _, milestone in { 100, 1000, 10000 } do
 		addListRow(
 			scroll,
-			`🎊 ${milestone} Orders`,
+			`🎊 {milestone} Orders`,
 			"Physical café transformation + celebration reward.",
 			(latestState.completedOrders or 0) >= milestone and "CLAIM" or nil,
 			(latestState.completedOrders or 0) >= milestone and function() lifeAction("Life/ClaimMilestone", milestone) end or nil
@@ -2250,32 +2300,32 @@ local function openStoriesLife()
 	showModal("Stories & Live Ops", "NPC storylines, competitions, holidays, weekly events, trending recipes, and city challenges.")
 
 	local scroll = scrollingList()
-	addListRow(scroll, `🔥 Trending: ${f.trendingItem or "Latte"}`, `Daily challenge: ${f.dailySpecial or "Perfect Latte Day"}`, nil, nil)
-	addListRow(scroll, "🏆 Café Competition", `Best score: ${f.competition.bestScore or 0}`, f.competition.entered and nil or "ENTER", f.competition.entered and nil or function() lifeAction("Life/EnterCompetition") end)
+	addListRow(scroll, `🔥 Trending: {f.trendingItem or "Latte"}`, `Daily challenge: {f.dailySpecial or "Perfect Latte Day"}`, nil, nil)
+	addListRow(scroll, "🏆 Café Competition", `Best score: {f.competition.bestScore or 0}`, f.competition.entered and nil or "ENTER", f.competition.entered and nil or function() lifeAction("Life/EnterCompetition") end)
 
 	for _, quest in (f.catalog and f.catalog.quests) or {} do
 		local progress = f.quests[quest.id] or 0
 		local complete = progress >= #quest.steps
 		addListRow(
 			scroll,
-			`📚 ${quest.name}  •  ${quest.npc}`,
-			complete and "Story complete!" or `${progress}/${#quest.steps} • ${quest.steps[math.min(progress + 1, #quest.steps)]}`,
+			`📚 {quest.name}  •  {quest.npc}`,
+			complete and "Story complete!" or `{progress}/${#quest.steps} • {quest.steps[math.min(progress + 1, #quest.steps)]}`,
 			complete and nil or "CONTINUE",
 			complete and nil or function() lifeAction("Life/AdvanceQuest", quest.id) end,
 			#quest.steps > 0 and progress / #quest.steps or 0
 		)
 	end
 
-	addListRow(scroll, "🎃🎄🌸 Seasonal City", `Current season: ${latestState.season or "Spring"} • weather: ${latestState.weather or "Sunny"}`, nil, nil)
+	addListRow(scroll, "🎃🎄🌸 Seasonal City", `Current season: {latestState.season or "Spring"} • weather: {latestState.weather or "Sunny"}`, nil, nil)
 	addListRow(scroll, "🌍 World Events", "Catering bosses, festivals, celebrity visits, school fundraisers, weddings, and server challenges rotate through the city.", nil, nil)
 
 	if latestState.liveOps then
 		sectionLabel(scroll, "ROTATING CITY STOCK", COLORS.Gold)
-		addListRow(scroll, `🛋 Showroom • ${latestState.liveOps.weeklyTheme}`, table.concat(latestState.liveOps.showroom or {}, " • "), nil, nil)
+		addListRow(scroll, `🛋 Showroom • {latestState.liveOps.weeklyTheme}`, table.concat(latestState.liveOps.showroom or {}, " • "), nil, nil)
 		if latestState.liveOps.auction then
 			addListRow(
 				scroll,
-				`💎 Auction • ${latestState.liveOps.auction.name}`,
+				`💎 Auction • {latestState.liveOps.auction.name}`,
 				`Current city price: ${latestState.liveOps.auction.price}`,
 				"BUY",
 				function() lifeAction("Life/BuyAuctionItem") end
@@ -2283,10 +2333,10 @@ local function openStoriesLife()
 		end
 		local challenge = latestState.liveOps.serverChallenge
 		if challenge then
-			addListRow(scroll, `🌐 ${challenge.name}`, `${challenge.progress}/${challenge.target} server progress`, nil, nil, math.min(1, challenge.progress / challenge.target))
+			addListRow(scroll, `🌐 {challenge.name}`, `{challenge.progress}/{challenge.target} server progress`, nil, nil, math.min(1, challenge.progress / challenge.target))
 		end
 		if latestState.liveOps.holiday then
-			addListRow(scroll, `${latestState.liveOps.holiday.icon} ${latestState.liveOps.holiday.name}`, "Limited seasonal city theme and collectibles.", nil, nil)
+			addListRow(scroll, `{latestState.liveOps.holiday.icon} {latestState.liveOps.holiday.name}`, "Limited seasonal city theme and collectibles.", nil, nil)
 		end
 	end
 end
@@ -2335,7 +2385,7 @@ local function openMenuLife()
 	create.TextColor3 = COLORS.White
 	create.Activated:Connect(function()
 		lifeAction("Life/CreateDrink", {
-			name = nameBox.Text ~= "" and nameBox.Text or `My ${flavors[flavorIndex]} Latte`,
+			name = nameBox.Text ~= "" and nameBox.Text or `My {flavors[flavorIndex]} Latte`,
 			base = "Latte",
 			flavor = flavors[flavorIndex],
 			topping = "Cream",
@@ -2344,7 +2394,7 @@ local function openMenuLife()
 	end)
 
 	for _, drink in f.customDrinks or {} do
-		addListRow(scroll, `🥤 ${drink.name}`, `${drink.base} • ${drink.flavor} • ${drink.topping} • ${drink.price}`, nil, nil)
+		addListRow(scroll, `🥤 {drink.name}`, `{drink.base} • {drink.flavor} • {drink.topping} • ${drink.price}`, nil, nil)
 	end
 
 	sectionLabel(scroll, "MENU PRICING", COLORS.Green)
@@ -2352,8 +2402,8 @@ local function openMenuLife()
 		local currentPrice = (f.menuPrices and f.menuPrices[recipe.id]) or recipe.price
 		addListRow(
 			scroll,
-			`${recipe.category == "Bakery" and "🥐" or recipe.category == "Affogato" and "🍨" or "☕"} ${recipe.displayName}`,
-			`${recipe.rarity or "Common"} • current price ${currentPrice}`,
+			`{recipe.category == "Bakery" and "🥐" or recipe.category == "Affogato" and "🍨" or "☕"} {recipe.displayName}`,
+			`{recipe.rarity or "Common"} • current price ${currentPrice}`,
 			"+ $1",
 			function()
 				lifeAction("Life/SetPrice", { recipeId = recipe.id, price = currentPrice + 1 })
@@ -2416,7 +2466,7 @@ local function openMediaLife()
 	for _, playlist in (f.catalog and f.catalog.music) or {} do
 		addListRow(
 			scroll,
-			`🎵 ${playlist}`,
+			`🎵 {playlist}`,
 			f.music == playlist and "Playing now" or "Café ambience playlist",
 			f.music == playlist and nil or "PLAY",
 			f.music == playlist and nil or function() lifeAction("Life/SetMusic", playlist) end
@@ -2424,8 +2474,8 @@ local function openMediaLife()
 	end
 
 	sectionLabel(scroll, "BRAND", COLORS.Pink)
-	addListRow(scroll, `♡ ${f.brand.cafeName ~= "" and f.brand.cafeName or "Your Café"}`, `Color: ${f.brand.primary} • Logo: ${f.brand.logo} • Cup: ${f.brand.cupStyle}`, "PINK BRAND", function()
-		lifeAction("Life/SetBrand", { cafeName = f.brand.cafeName ~= "" and f.brand.cafeName or `${player.DisplayName}'s Café`, primary = "Blush", logo = "♡", cupStyle = "Pastel", bagStyle = "Cream" })
+	addListRow(scroll, `♡ {f.brand.cafeName ~= "" and f.brand.cafeName or "Your Café"}`, `Color: {f.brand.primary} • Logo: {f.brand.logo} • Cup: {f.brand.cupStyle}`, "PINK BRAND", function()
+		lifeAction("Life/SetBrand", { cafeName = f.brand.cafeName ~= "" and f.brand.cafeName or `{player.DisplayName}'s Café`, primary = "Blush", logo = "♡", cupStyle = "Pastel", bagStyle = "Cream" })
 	end)
 	addListRow(scroll, "🌿 Sage Brand", "Switch your brand accents to a soft sage collection.", "USE", function()
 		lifeAction("Life/SetBrand", { primary = "Sage", logo = "✿", cupStyle = "Sage", bagStyle = "Natural" })
@@ -2661,6 +2711,7 @@ end)
 
 local cinematicPlayed = false
 local lastMilestoneOrders = 0
+local lastMusicKey = ""
 
 local function playOpeningCinematic()
 	if cinematicPlayed then return end
@@ -2708,6 +2759,12 @@ end
 local function renderState(state)
 	latestState = state
 	interactionLevel = state.interactionLevel or 0
+	local musicKey = `{state.settings and state.settings.music ~= false}:{state.event and state.event.id or "Cafe"}`
+	if musicKey ~= lastMusicKey then
+		lastMusicKey = musicKey
+		local playlist = state.event and (SoundConfig.Playlists[state.event.id] and state.event.id) or "Cafe"
+		startMusicPlaylist(playlist, not state.settings or state.settings.music ~= false)
+	end
 
 	cashChip.Text = `💵 ${state.cash}`
 	local xpNow, xpNeeded, xpAlpha = xpProgress(state.xp, state.level)
@@ -2724,8 +2781,18 @@ local function renderState(state)
 	end
 
 	local first = state.orders[1]
-	orderCard.Visible = first ~= nil
-	if first then
+	local hiredStaff = {}
+	for _, employee in state.staff or {} do if employee.hired then table.insert(hiredStaff, employee) end end
+	orderCard.Visible = first ~= nil or #hiredStaff > 0
+	ordersTab.BackgroundColor3 = workTab == "Orders" and COLORS.Pink or COLORS.Cream2
+	staffTab.BackgroundColor3 = workTab == "Staff" and COLORS.Pink or COLORS.Cream2
+	if workTab == "Staff" then
+		local lines = {}
+		for _, employee in hiredStaff do
+			table.insert(lines, `<b>{employee.name}</b> • {employee.role}\n{employee.activity or "Waiting for Task"}  ⚡ {employee.energy or 100}%`)
+		end
+		orderBody.Text = #lines > 0 and table.concat(lines, "\n\n") or "No staff hired yet."
+	elseif first then
 		local lines = {
 			`<b>TABLE #{first.seatIndex or "—"}  •  {first.customerName or first.customerType}</b>\n<font color="#9A756D">Ticket #{first.id} • {first.groupType or first.customerType} • {first.personality or "Guest"}</font>`,
 			`☺ {first.happiness}%`,
@@ -2740,6 +2807,8 @@ local function renderState(state)
 			table.insert(lines, `<font color="#9C8176">+{#state.orders - 1} accepted ticket(s)</font>`)
 		end
 		orderBody.Text = table.concat(lines, "\n")
+	else
+		orderBody.Text = "Customers will show Ready to Order. Use TAKE ORDER when you choose."
 	end
 
 	local capacity = 4 + (state.upgrades and (function()
@@ -2759,7 +2828,7 @@ local function renderState(state)
 	local completed = state.completedOrders or 0
 	for _, milestone in { 100, 1000, 10000 } do
 		if completed >= milestone and lastMilestoneOrders < milestone then
-			task.defer(milestoneBurst, `🎊 ${milestone} ORDERS!  CAFÉ MILESTONE 🎊`)
+			task.defer(milestoneBurst, `🎊 {milestone} ORDERS!  CAFÉ MILESTONE 🎊`)
 		end
 	end
 	lastMilestoneOrders = completed

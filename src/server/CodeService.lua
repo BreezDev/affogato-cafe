@@ -48,7 +48,7 @@ function CodeService.Redeem(player: Player, rawCode: any): (boolean, string)
 		local amount = math.floor(reward.cash)
 		profile.cash += amount
 		profile.lifetimeCash = (profile.lifetimeCash or 0) + amount
-		table.insert(summary, `$${amount}`)
+		table.insert(summary, `${amount}`)
 	end
 
 	if reward.xp and reward.xp > 0 then
@@ -60,7 +60,7 @@ function CodeService.Redeem(player: Player, rawCode: any): (boolean, string)
 	if reward.tipJar and reward.tipJar > 0 and profile.features then
 		local amount = math.floor(reward.tipJar)
 		profile.features.tipJar = (profile.features.tipJar or 0) + amount
-		table.insert(summary, `$${amount} tips`)
+		table.insert(summary, `${amount} tips`)
 	end
 
 	if reward.earningsBoostSeconds and reward.earningsBoostSeconds > 0 then
@@ -86,7 +86,7 @@ function CodeService.Redeem(player: Player, rawCode: any): (boolean, string)
 	if reward.sticker and profile.features then
 		profile.features.stickers = profile.features.stickers or {}
 		profile.features.stickers[tostring(reward.sticker)] = true
-		table.insert(summary, `${reward.sticker} sticker`)
+		table.insert(summary, `{reward.sticker} sticker`)
 	end
 
 	CodeService.Changed:Fire(player)

@@ -18,4 +18,20 @@ return table.freeze({
 	CustomerUnhappy = 0,
 	LevelUp = 0,
 	EventStart = 0,
+	Upgrade = 0,
+	Construction = 0,
+	Clean = 0,
+	MusicCatalog = table.freeze({
+		CozyMorning = 0,
+		CafeAfternoon = 0,
+		EveningJazz = 0,
+		RainyCafe = 0,
+		Festival = 0,
+	}),
+	Playlists = table.freeze({
+		Cafe = table.freeze({ "CozyMorning", "CafeAfternoon", "EveningJazz" }),
+		City = table.freeze({ "CafeAfternoon", "EveningJazz" }),
+		RainyDay = table.freeze({ "RainyCafe" }),
+		Festival = table.freeze({ "Festival" }),
+	}),
 })
