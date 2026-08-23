@@ -161,6 +161,10 @@ function EconomyService.TrainStaff(player: Player, staffId: string): (boolean, s
 	local employee = profile and profile.staff[staffId]
 	local candidate = Economy.Staff[staffId]
 	if not profile or not employee or not candidate then return false, "Hire that employee first." end
+	local maxTraining = math.clamp(1 + math.floor((profile.level - 1) / 5), 1, 10)
+	if employee.training >= maxTraining then
+		return false, `Training is capped at {maxTraining} for café level {profile.level}. Level up your café to train further.`
+	end
 	local cost = Economy.GetTrainingCost(employee.training)
 	if not EconomyService.Spend(player, cost) then return false, "You do not have enough cash." end
 	employee.training += 1

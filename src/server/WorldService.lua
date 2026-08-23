@@ -2441,7 +2441,7 @@ function WorldService.RefreshFeatures(player: Player, profile)
 				Enum.Material.Metal
 			)
 			statue.CanCollide = false
-			billboard(statue, `${milestone}\\nORDERS`, Vector3.new(0, 3.5, 0))
+			billboard(statue, `{milestone}\\nORDERS`, Vector3.new(0, 3.5, 0))
 		end
 	end
 
@@ -2622,7 +2622,7 @@ function WorldService.RenderLiveOps(state)
 			ornament.CanCollide = false
 		end
 		local holidaySign = part(folder, "HolidaySign", CFrame.new(0, 14.5, 47), Vector3.new(24, 3.5, 0.3), color, Enum.Material.Neon)
-		surfaceText(holidaySign, `${state.holiday.icon} ${state.holiday.name}`, Enum.NormalId.Front, WHITE)
+		surfaceText(holidaySign, `{state.holiday.icon} {state.holiday.name}`, Enum.NormalId.Front, WHITE)
 	end
 end
 
@@ -3801,6 +3801,17 @@ function WorldService.EnsureStaff(player: Player, staffId: string, candidate): M
 	return model
 end
 
+function WorldService.UpdateStaffStatus(player: Player, staffId: string, candidate, level: number, taskName: string, target: string?)
+	local cafe = WorldService.GetCafe(player)
+	local model = cafe and cafe:FindFirstChild("Staff") and cafe.Staff:FindFirstChild(`{player.UserId}_{staffId}`)
+	if not model or not model:IsA("Model") or not model.PrimaryPart then return end
+	model:SetAttribute("Activity", taskName)
+	model:SetAttribute("ActivityTarget", target or "")
+	local gui = model.PrimaryPart:FindFirstChildOfClass("BillboardGui")
+	local label = gui and gui:FindFirstChildOfClass("TextLabel")
+	if label then label.Text = `{string.upper(candidate.name)}\n{candidate.role} • Lv. {level + 1}\n{taskName}{target and ` • {target}` or ""}` end
+end
+
 function WorldService.RemoveStaff(player: Player, staffId: string)
 	local cafe = WorldService.GetCafe(player)
 	local staffFolder = cafe and cafe:FindFirstChild("Staff")
@@ -3928,7 +3939,7 @@ function WorldService.RefreshEquipment(player: Player, profile)
 		local pos = positions[id]
 		if pos and tier >= 2 then
 			local accent = tier >= 8 and GOLD or tier >= 5 and BLUSH or SAGE
-			local rail = part(visuals, `${id}_Accent`, worldCF(player, pos.X, pos.Y, pos.Z), Vector3.new(5.0, 0.16, 0.16), accent, tier >= 8 and Enum.Material.Neon or Enum.Material.Metal)
+			local rail = part(visuals, `{id}_Accent`, worldCF(player, pos.X, pos.Y, pos.Z), Vector3.new(5.0, 0.16, 0.16), accent, tier >= 8 and Enum.Material.Neon or Enum.Material.Metal)
 			rail.CanCollide = false
 			for index = 1, math.min(6, math.max(0, tier - 3)) do
 				local angle = index / math.max(1, math.min(6, tier - 3)) * math.pi * 2

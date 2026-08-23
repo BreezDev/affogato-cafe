@@ -488,7 +488,7 @@ function OrderService.HandleComplaint(player: Player, orderId: number): (boolean
 			order.happiness = math.min(100, order.happiness + 18)
 			worldService.UpdateCustomerMeter(order.model, order.happiness, true)
 			OrderService.Changed:Fire(player)
-			return true, `${order.customerName} feels better after you checked in ♡`
+			return true, `{order.customerName} feels better after you checked in ♡`
 		end
 	end
 	return false, "That table no longer needs help."

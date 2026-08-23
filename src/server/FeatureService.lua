@@ -512,7 +512,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		local jobs = { "Wedding", "Office Lunch", "School Fundraiser", "Hotel Brunch", "Festival Booth" }
 		f.catering.active = { name = jobs[math.random(1, #jobs)], target = 12 + math.random(0, 12), progress = 0, reward = 900 + profile.level * 35 }
 		FeatureService.Changed:Fire(player)
-		return true, true, `${f.catering.active.name} catering booked.`
+		return true, true, `{f.catering.active.name} catering booked.`
 
 	elseif action == "Life/CompleteCatering" then
 		if not f.catering.active then return true, false, "No catering job active." end
@@ -528,7 +528,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		local kinds = { "Birthday", "Date Night", "Office Party", "Book Club", "Creator Meetup" }
 		f.privateEvents.active = { name = kinds[math.random(1, #kinds)], guests = math.random(4, 10), reward = 500 + profile.level * 20 }
 		FeatureService.Changed:Fire(player)
-		return true, true, `${f.privateEvents.active.name} booked at your café.`
+		return true, true, `{f.privateEvents.active.name} booked at your café.`
 
 	elseif action == "Life/CompletePrivateEvent" then
 		if not f.privateEvents.active then return true, false, "No private event active." end
@@ -545,7 +545,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		local price = math.clamp(math.floor(tonumber(payload.price) or Recipes.ById[recipeId].price), 1, 999)
 		f.menuPrices[recipeId] = price
 		FeatureService.Changed:Fire(player)
-		return true, true, `${Recipes.ById[recipeId].displayName} set to ${price}.`
+		return true, true, `{Recipes.ById[recipeId].displayName} set to ${price}.`
 
 	elseif action == "Life/CreateDrink" and type(payload) == "table" then
 		if #f.customDrinks >= 12 + f.prestige * 3 then return true, false, "Your custom menu is full." end
@@ -559,7 +559,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 			price = math.clamp(math.floor(tonumber(payload.price) or 9), 3, 50),
 		})
 		FeatureService.Changed:Fire(player)
-		return true, true, `${name} added to your signature menu.`
+		return true, true, `{name} added to your signature menu.`
 
 	elseif action == "Life/UpgradeSupplier" then
 		local id = tostring(payload)
@@ -601,7 +601,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		if not valid then return true, false, "Unknown playlist." end
 		f.music = choice
 		FeatureService.Changed:Fire(player)
-		return true, true, `${choice} selected.`
+		return true, true, `{choice} selected.`
 
 	elseif action == "Life/BuyPet" then
 		local id = tostring(payload)
@@ -610,13 +610,13 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		if f.petsOwned[id] then
 			f.equippedPet = id
 			FeatureService.WorldChanged:Fire(player)
-			return true, true, `${data.name} is now your café companion.`
+			return true, true, `{data.name} is now your café companion.`
 		end
 		if not spend(profile, data.cost) then return true, false, `You need ${data.cost}.` end
 		f.petsOwned[id] = true
 		f.equippedPet = id
 		FeatureService.WorldChanged:Fire(player)
-		return true, true, `${data.name} joined your café!`
+		return true, true, `{data.name} joined your café!`
 
 	elseif action == "Life/EquipTitle" then
 		local id = tostring(payload)
@@ -624,7 +624,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 			if title.id == id and profile.completedOrders >= title.requirement then
 				f.title = id
 				FeatureService.Changed:Fire(player)
-				return true, true, `${title.name} equipped.`
+				return true, true, `{title.name} equipped.`
 			end
 		end
 		return true, false, "That title is still locked."
@@ -652,7 +652,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 					f.stickers[quest.id] = true
 				end
 				FeatureService.Changed:Fire(player)
-				return true, true, progress >= #quest.steps and `${quest.name} complete!` or quest.steps[progress]
+				return true, true, progress >= #quest.steps and `{quest.name} complete!` or quest.steps[progress]
 			end
 		end
 		return true, false, "Unknown story quest."
@@ -717,7 +717,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		if not spend(profile, data.cost) then return true, false, `You need ${data.cost}.` end
 		f.franchises[id] = true
 		FeatureService.Changed:Fire(player)
-		return true, true, `${data.name} added to your franchise!`
+		return true, true, `{data.name} added to your franchise!`
 
 	elseif action == "Life/Invest" then
 		local id = tostring(payload)
@@ -728,7 +728,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		if not spend(profile, cost) then return true, false, `You need ${cost}.` end
 		f.investments[id] = level + 1
 		FeatureService.Changed:Fire(player)
-		return true, true, `${data.name} level {level + 1}.`
+		return true, true, `{data.name} level {level + 1}.`
 
 	elseif action == "Life/Advertise" then
 		local typeName = tostring(payload or "Billboard")
@@ -739,7 +739,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		f.advertising.active = typeName
 		f.advertising.endsAt = os.time() + 600
 		FeatureService.Changed:Fire(player)
-		return true, true, `${typeName} campaign launched!`
+		return true, true, `{typeName} campaign launched!`
 
 	elseif action == "Life/SetBrand" and type(payload) == "table" then
 		if payload.cafeName then f.brand.cafeName = tostring(payload.cafeName):sub(1, 24) end
@@ -760,7 +760,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		if not spend(profile, data.cost) then return true, false, `You need ${data.cost}.` end
 		f.packaging = nextId
 		FeatureService.Changed:Fire(player)
-		return true, true, `${data.name} equipped.`
+		return true, true, `{data.name} equipped.`
 
 	elseif action == "Life/CustomizePet" and type(payload) == "table" then
 		if payload.outfit then f.petCustomization.outfit = tostring(payload.outfit):sub(1, 20) end
@@ -775,7 +775,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		if #f.apartments.decor >= 20 + f.apartments.level * 5 then return true, false, "Upgrade your apartment for more décor." end
 		table.insert(f.apartments.decor, item)
 		FeatureService.Changed:Fire(player)
-		return true, true, `${item} added to your apartment.`
+		return true, true, `{item} added to your apartment.`
 
 	elseif action == "Life/InviteApartment" then
 		if not f.apartments.owned then return true, false, "Buy your apartment first." end
@@ -799,7 +799,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		}
 		table.insert(communityListings, listing)
 		FeatureService.Changed:Fire(player)
-		return true, true, `${itemId} listed for ${price}.`
+		return true, true, `{itemId} listed for ${price}.`
 
 	elseif action == "Life/MarketBuy" then
 		local listingId = tostring(payload)
@@ -821,7 +821,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 
 				table.remove(communityListings, index)
 				FeatureService.Changed:Fire(player)
-				return true, true, `Bought ${listing.itemId} for ${listing.price}.`
+				return true, true, `Bought {listing.itemId} for ${listing.price}.`
 			end
 		end
 		return true, false, "That listing is no longer available."
@@ -838,7 +838,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		targetProfile.furnitureOwned[itemId] = (targetProfile.furnitureOwned[itemId] or 0) + 1
 		FeatureService.Changed:Fire(player)
 		FeatureService.Changed:Fire(target)
-		return true, true, `${itemId} gifted to ${target.DisplayName}.`
+		return true, true, `{itemId} gifted to {target.DisplayName}.`
 
 	elseif action == "Life/SetStaffSchedule" and type(payload) == "table" then
 		local staffId = tostring(payload.staffId)
@@ -851,7 +851,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		meta.schedule = schedule
 		meta.onShift = true
 		FeatureService.Changed:Fire(player)
-		return true, true, `${Economy.Staff[staffId].name} scheduled for {schedule}.`
+		return true, true, `{Economy.Staff[staffId].name} scheduled for {schedule}.`
 
 	elseif action == "Life/CustomizeUniform" and type(payload) == "table" then
 		local staffId = tostring(payload.staffId)
@@ -864,7 +864,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		if not valid then return true, false, "Unknown uniform color." end
 		meta.uniform = color
 		FeatureService.WorldChanged:Fire(player)
-		return true, true, `${Economy.Staff[staffId].name}'s uniform is now {color}.`
+		return true, true, `{Economy.Staff[staffId].name}'s uniform is now {color}.`
 
 	elseif action == "Life/StaffBreak" then
 		local staffId = tostring(payload)
@@ -884,7 +884,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 				FeatureService.Changed:Fire(player)
 			end
 		end)
-		return true, true, `${Economy.Staff[staffId].name} is taking a break.`
+		return true, true, `{Economy.Staff[staffId].name} is taking a break.`
 
 	elseif action == "Life/DiscoverRecipe" then
 		local recipeId = tostring(payload)
@@ -919,7 +919,7 @@ function FeatureService.HandleAction(player: Player, action: string, payload: an
 		f.ratingGiven[tostring(targetId)] = stars
 		tf.reviews.total += 1
 		tf.reviews.average = ((tf.reviews.average * (tf.reviews.total - 1)) + stars) / tf.reviews.total
-		pushRecent(tf.reviews.recent, { stars = stars, text = `${player.DisplayName} rated your décor!`, at = os.time() }, 8)
+		pushRecent(tf.reviews.recent, { stars = stars, text = `{player.DisplayName} rated your décor!`, at = os.time() }, 8)
 		FeatureService.Changed:Fire(player)
 		FeatureService.Changed:Fire(target)
 		return true, true, `Rated {stars} stars!`
